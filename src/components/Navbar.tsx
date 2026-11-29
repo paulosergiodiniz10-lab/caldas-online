@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Flame, User, Menu, X, Sparkles, MessageCircle } from "lucide-react";
+import { User, Menu, X, Sparkles, MessageCircle } from "lucide-react";
 
 interface NavbarProps {
   vipGroupUrl?: string;
@@ -42,9 +42,9 @@ export function Navbar({
             href={vipGroupUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="bg-[#FF7A00] hover:bg-orange-500 text-slate-950 font-extrabold text-[11px] sm:text-xs px-2.5 sm:px-4 py-2 sm:py-2.5 rounded-full inline-flex items-center gap-1.5 shadow-sm transition whitespace-nowrap"
+            className="bg-[#1DB954] hover:bg-[#18a349] text-white font-extrabold text-[11px] sm:text-xs px-2.5 sm:px-4 py-2 sm:py-2.5 rounded-full inline-flex items-center gap-1.5 shadow-sm transition whitespace-nowrap"
           >
-            <Flame className="w-3.5 h-3.5 fill-slate-950 shrink-0" />
+            <MessageCircle className="w-3.5 h-3.5 fill-white shrink-0" />
             <span>Grupo VIP</span>
             <span className="hidden sm:inline">Ofertas</span>
           </a>
@@ -88,9 +88,9 @@ export function Navbar({
               target="_blank"
               rel="noopener noreferrer"
               onClick={() => setMenuOpen(false)}
-              className="flex items-center gap-2.5 px-4 py-3 rounded-xl bg-[#FF7A00] text-slate-950 font-extrabold text-xs"
+              className="flex items-center gap-2.5 px-4 py-3 rounded-xl bg-[#1DB954] hover:bg-[#18a349] text-white font-extrabold text-xs transition"
             >
-              <Flame className="w-4 h-4 fill-slate-950" />
+              <MessageCircle className="w-4 h-4 fill-white" />
               Grupo VIP de Ofertas
             </a>
 
@@ -117,9 +117,9 @@ export function Navbar({
               target="_blank"
               rel="noopener noreferrer"
               onClick={() => setMenuOpen(false)}
-              className="flex items-center gap-2.5 px-4 py-3 rounded-xl bg-emerald-600/90 hover:bg-emerald-600 text-white font-bold text-xs"
+              className="flex items-center gap-2.5 px-4 py-3 rounded-xl bg-white/10 hover:bg-white/20 text-white font-bold text-xs"
             >
-              <MessageCircle className="w-4 h-4 fill-white" />
+              <MessageCircle className="w-4 h-4 text-[#1DB954]" />
               Falar no WhatsApp Comercial
             </a>
           </div>
