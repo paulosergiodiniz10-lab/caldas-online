@@ -163,6 +163,7 @@ export function toCardBusiness(raw: Business): Business {
     showcaseUrl: raw.showcaseUrl || "",
     coverUrl: raw.coverUrl || "",
     gallery: firstPhoto,
+    maxCategories: raw.maxCategories ?? 1,
     maxPhotos: raw.maxPhotos ?? 6,
     maxVideos: raw.maxVideos ?? 0,
     coupon: raw.coupon?.active
@@ -170,7 +171,7 @@ export function toCardBusiness(raw: Business): Business {
           active: true,
           title: raw.coupon.title || "",
           code: raw.coupon.code || "",
-          rules: "",
+          rules: (raw.coupon.rules || "").slice(0, 140),
         }
       : undefined,
     showCouponOnCard: raw.showCouponOnCard,
