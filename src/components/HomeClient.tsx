@@ -32,6 +32,23 @@ import { BannerSlider } from "@/components/BannerSlider";
 import { CategoryIcon } from "@/components/CategoryIcon";
 import { BusinessCard } from "@/components/BusinessCard";
 
+const CATEGORY_BG_CLASSES: Record<string, string> = {
+  "bg-orange-500": "bg-orange-500",
+  "bg-red-500": "bg-red-500",
+  "bg-red-700": "bg-red-700",
+  "bg-blue-600": "bg-blue-600",
+  "bg-blue-900": "bg-blue-900",
+  "bg-emerald-600": "bg-emerald-600",
+  "bg-purple-600": "bg-purple-600",
+  "bg-amber-600": "bg-amber-600",
+  "bg-sky-500": "bg-sky-500",
+  "bg-pink-500": "bg-pink-500",
+  "bg-teal-600": "bg-teal-600",
+  "bg-indigo-600": "bg-indigo-600",
+  "bg-yellow-500": "bg-yellow-500",
+  "bg-slate-600": "bg-slate-600",
+};
+
 interface HomeClientProps {
   initialBusinesses: Business[];
   initialBanners: PromoBanner[];
@@ -344,11 +361,13 @@ export function HomeClient({
                 catSlug === "utilidades" ||
                 cat.name.toLowerCase().includes("utilidade");
               const isOpeningThis = openingCatId === cat.id;
+              const resolvedBgClass =
+                CATEGORY_BG_CLASSES[cat.bgColor] || cat.bgColor || "bg-blue-600";
 
               const cardContent = (
                 <>
                   <div
-                    className={`w-12 h-12 rounded-2xl ${cat.bgColor} flex items-center justify-center shadow-sm transition-transform duration-150 ${
+                    className={`w-12 h-12 rounded-2xl ${resolvedBgClass} flex items-center justify-center shadow-sm transition-transform duration-150 ${
                       isOpeningThis
                         ? "scale-95"
                         : "group-hover:scale-105 group-active:scale-95"
@@ -609,7 +628,9 @@ export function HomeClient({
                   className="bg-slate-50 hover:bg-blue-50/70 active:scale-95 border border-slate-200/80 hover:border-[#0A4D9C]/40 rounded-2xl p-3.5 flex flex-col items-center text-center shadow-2xs transition group"
                 >
                   <div
-                    className={`w-11 h-11 rounded-xl ${util.color} text-white flex items-center justify-center mb-2 shadow-sm group-hover:scale-105 transition-transform`}
+                    className={`w-11 h-11 rounded-xl ${
+                      CATEGORY_BG_CLASSES[util.color] || util.color
+                    } text-white flex items-center justify-center mb-2 shadow-sm group-hover:scale-105 transition-transform`}
                   >
                     <CategoryIcon
                       name={util.iconName}
@@ -631,7 +652,7 @@ export function HomeClient({
         </div>
       )}
 
-    <Footer settings={initialSettings} />
+      <Footer settings={initialSettings} />
     </div>
   );
 }
