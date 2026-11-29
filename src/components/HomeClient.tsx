@@ -631,7 +631,7 @@ export function HomeClient({
         </div>
       )}
 
-      <Footer settings={settings} />
+    <Footer settings={initialSettings} />
     </div>
   );
 }
