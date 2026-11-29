@@ -50,6 +50,19 @@ function shuffleArray<T>(items: T[]): T[] {
   return arr;
 }
 
+function isBusinessCouponEligible(biz: Business): boolean {
+  const hasPaidTierFallback =
+    (Boolean(biz.planId) && biz.planId !== "gratis" && biz.planId !== "free") ||
+    (biz.maxPhotos ?? 6) > 6 ||
+    (biz.maxVideos ?? 0) > 0 ||
+    (biz.maxCategories ?? 1) > 1 ||
+    Boolean(biz.isFeatured);
+
+  return typeof biz.showCouponOnCard === "boolean"
+    ? biz.showCouponOnCard
+    : hasPaidTierFallback;
+}
+
 export function HomeClient({
   initialBusinesses,
   initialBanners,
@@ -59,11 +72,11 @@ export function HomeClient({
 }: HomeClientProps) {
   const [businesses, setBusinesses] = useState<Business[]>(initialBusinesses);
   const [openingCatId, setOpeningCatId] = useState<string | null>(null);
+  const [openingCouponsPage, setOpeningCouponsPage] = useState(false);
   const [showUtilitiesModal, setShowUtilitiesModal] = useState(false);
 
   // Filtros e Busca
   const [searchTerm, setSearchTerm] = useState("");
-  const [onlyCoupons, setOnlyCoupons] = useState(false);
   const [onlyOpenNow, setOnlyOpenNow] = useState(false);
   const [userCoords, setUserCoords] = useState<{ lat: number; lng: number } | null>(null);
   const [locating, setLocating] = useState(false);
@@ -73,6 +86,15 @@ export function HomeClient({
     if (initialBusinesses.length > 1) {
       setBusinesses(shuffleArray(initialBusinesses));
     }
+  }, [initialBusinesses]);
+
+  const activeCouponsCount = useMemo(() => {
+    return initialBusinesses.filter(
+      (b) =>
+        b.coupon?.active === true &&
+        Boolean(b.coupon?.title || b.coupon?.code) &&
+        isBusinessCouponEligible(b)
+    ).length;
   }, [initialBusinesses]);
 
   const categoryNamesMap = useMemo(() => {
@@ -130,7 +152,6 @@ export function HomeClient({
       })
       .filter((biz) => {
         if (onlyOpenNow && biz.isClosedNow) return false;
-        if (onlyCoupons && !biz.coupon?.active) return false;
         if (!term) return true;
         return (
           biz.name.toLowerCase().includes(term) ||
@@ -156,10 +177,10 @@ export function HomeClient({
         if (!a.isFeatured && b.isFeatured) return 1;
         return 0;
       });
-  }, [businesses, searchTerm, onlyCoupons, onlyOpenNow, userCoords]);
+  }, [businesses, searchTerm, onlyOpenNow, userCoords]);
 
   const isFiltering = Boolean(
-    searchTerm.trim() || onlyCoupons || onlyOpenNow || userCoords
+    searchTerm.trim() || onlyOpenNow || userCoords
   );
 
   const validMostSearched = useMemo(() => {
@@ -289,22 +310,28 @@ export function HomeClient({
               {userCoords ? "Perto de mim (Ativo)" : "Ordenar por mais perto"}
             </button>
 
-            <button
-              type="button"
-              onClick={() => setOnlyCoupons(!onlyCoupons)}
-              className={`inline-flex items-center gap-1.5 text-xs font-bold px-3.5 py-2 rounded-full transition shadow-sm cursor-pointer active:scale-95 ${
-                onlyCoupons
-                  ? "bg-[#FF7A00] text-white"
-                  : "bg-white/95 hover:bg-white text-slate-800"
-              }`}
+            <Link
+              href="/cupons"
+              prefetch={true}
+              onClick={() => setOpeningCouponsPage(true)}
+              className="inline-flex items-center gap-1.5 text-xs font-extrabold px-4 py-2 rounded-full transition shadow-sm active:scale-95 bg-[#FF7A00] hover:bg-orange-500 text-slate-950"
             >
-              <Ticket
-                className={`w-3.5 h-3.5 ${
-                  onlyCoupons ? "text-white" : "text-orange-500"
-                }`}
-              />
-              Com Cupom de Desconto
-            </button>
+              {openingCouponsPage ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Ticket className="w-3.5 h-3.5 text-slate-950" />
+              )}
+              <span>
+                {openingCouponsPage
+                  ? "Abrindo Cupons..."
+                  : "Com Cupom de Desconto"}
+              </span>
+              {activeCouponsCount > 0 && !openingCouponsPage && (
+                <span className="bg-slate-950 text-[#FFB800] text-[10px] font-black px-1.5 py-0.2 rounded-full">
+                  {activeCouponsCount}
+                </span>
+              )}
+            </Link>
           </div>
         </div>
 
@@ -404,7 +431,6 @@ export function HomeClient({
                 type="button"
                 onClick={() => {
                   setSearchTerm("");
-                  setOnlyCoupons(false);
                   setOnlyOpenNow(false);
                   setUserCoords(null);
                 }}
@@ -605,7 +631,7 @@ export function HomeClient({
         </div>
       )}
 
-      <Footer settings={initialSettings} />
+      <Footer settings={settings} />
     </div>
   );
 }
