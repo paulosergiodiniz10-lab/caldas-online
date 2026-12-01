@@ -53,6 +53,7 @@ type BusinessWithExtra = Business & {
   cep?: string;
   googleMapsUrl?: string;
   showAddressOnSite?: boolean;
+  allowExternalLinks?: boolean;
 };
 
 interface BusinessProfileClientProps {
@@ -372,7 +373,7 @@ export function BusinessProfileClient({
   );
   const todayKey = JS_DAY_TO_KEY[localCaldasNow.getDay()];
 
-  // Regra de liberação do Cupom: exclusivo de planos pagos ou liberação avulsa pelo Master
+  // Regra de plano pago vs Grátis
   const hasPaidTierFallback =
     (Boolean(business.planId) &&
       business.planId !== "gratis" &&
@@ -385,6 +386,12 @@ export function BusinessProfileClient({
   const isCouponEligible =
     typeof business.showCouponOnCard === "boolean"
       ? business.showCouponOnCard
+      : hasPaidTierFallback;
+
+  // No plano Grátis, Instagram, Site e Localização ficam ocultos (só libera em planos pagos ou por brinde no Master)
+  const isExternalLinksEligible =
+    typeof business.allowExternalLinks === "boolean"
+      ? business.allowExternalLinks
       : hasPaidTierFallback;
 
   const hasCoupon = Boolean(
@@ -609,8 +616,9 @@ export function BusinessProfileClient({
     }
   };
 
-  // Regras de privacidade de endereço e localização
-  const isAddressVisible = business.showAddressOnSite !== false;
+  // Regras de privacidade e elegibilidade de endereço, localização, Instagram e Site
+  const isAddressVisible =
+    isExternalLinksEligible && business.showAddressOnSite !== false;
   const hasGoogleMapsLink = Boolean(
     business.googleMapsUrl && business.googleMapsUrl.trim()
   );
@@ -618,6 +626,13 @@ export function BusinessProfileClient({
   const mapsDestinationUrl = hasGoogleMapsLink
     ? business.googleMapsUrl!.trim()
     : "#";
+
+  const showInstagramLink = Boolean(
+    isExternalLinksEligible && business.instagram && business.instagram.trim()
+  );
+  const showWebsiteLink = Boolean(
+    isExternalLinksEligible && business.website && business.website.trim()
+  );
 
   const hasStreetAddress = Boolean(business.address && business.address.trim());
   const fullAddressParts = [
@@ -949,14 +964,14 @@ export function BusinessProfileClient({
             </div>
           )}
 
-          {(business.instagram || business.website || showLocationAction) && (
+          {(showInstagramLink || showWebsiteLink || showLocationAction) && (
             <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center gap-2.5">
-              {business.instagram && (
+              {showInstagramLink && (
                 <a
                   href={
-                    business.instagram.startsWith("http")
-                      ? business.instagram
-                      : `https://instagram.com/${business.instagram.replace("@", "")}`
+                    business.instagram!.startsWith("http")
+                      ? business.instagram!
+                      : `https://instagram.com/${business.instagram!.replace("@", "")}`
                   }
                   target="_blank"
                   rel="noopener noreferrer"
@@ -967,12 +982,12 @@ export function BusinessProfileClient({
                 </a>
               )}
 
-              {business.website && (
+              {showWebsiteLink && (
                 <a
                   href={
-                    business.website.startsWith("http")
-                      ? business.website
-                      : `https://${business.website}`
+                    business.website!.startsWith("http")
+                      ? business.website!
+                      : `https://${business.website!}`
                   }
                   target="_blank"
                   rel="noopener noreferrer"
