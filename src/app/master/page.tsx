@@ -76,6 +76,7 @@ import {
   EyeOff,
   FolderKanban,
   Compass,
+  Globe,
 } from "lucide-react";
 
 const MASTER_EMAIL = "caldasonline10@gmail.com";
@@ -86,6 +87,10 @@ function hasExperienceCategorySelected(biz: Business): boolean {
     .map((c) => c.toLowerCase().trim());
   return allCats.includes("experiencias") || allCats.includes("experiencia");
 }
+
+type ExtendedBusiness = Business & {
+  allowExternalLinks?: boolean;
+};
 
 type ExtendedBanner = PromoBanner & {
   actionType?: "link" | "whatsapp";
@@ -145,7 +150,7 @@ export default function MasterAdminPage() {
   >("businesses");
 
   // Empresas
-  const [businesses, setBusinesses] = useState<Business[]>([]);
+  const [businesses, setBusinesses] = useState<ExtendedBusiness[]>([]);
   const [loadingData, setLoadingData] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
   const [statusFilter, setStatusFilter] = useState<
@@ -235,7 +240,7 @@ export default function MasterAdminPage() {
       // 1. Empresas
       const snapBiz = await getDocs(collection(db, "businesses"));
       const bizList = snapBiz.docs.map((d) => ({
-        ...(d.data() as Omit<Business, "id">),
+        ...(d.data() as Omit<ExtendedBusiness, "id">),
         id: d.id,
       }));
       bizList.sort((a, b) => {
@@ -342,7 +347,7 @@ export default function MasterAdminPage() {
   };
 
   // MODERAÇÃO DE EMPRESAS
-  const handleApproveBusiness = async (biz: Business) => {
+  const handleApproveBusiness = async (biz: ExtendedBusiness) => {
     const confirmed = window.confirm(
       `✅ LIBERAR EMPRESA?\n\nDeseja aprovar e publicar "${biz.name}" imediatamente no guia Caldas Novas Online?`
     );
@@ -371,7 +376,7 @@ export default function MasterAdminPage() {
     }
   };
 
-  const handleBlockBusiness = async (biz: Business) => {
+  const handleBlockBusiness = async (biz: ExtendedBusiness) => {
     const confirmed = window.confirm(
       `⚠️ BLOQUEAR EMPRESA?\n\nTem certeza que deseja bloquear "${biz.name}"? A página sairá do ar imediatamente para o público.`
     );
@@ -397,7 +402,7 @@ export default function MasterAdminPage() {
   };
 
   // LIBERAR / REVOGAR CATEGORIA EXPERIÊNCIAS (EXCLUSIVO ASSOCIADOS ROTA ALÉM DAS ÁGUAS)
-  const handleToggleExperienceApproval = async (biz: Business) => {
+  const handleToggleExperienceApproval = async (biz: ExtendedBusiness) => {
     const nextApproved = biz.isExperienceApproved !== true;
     const confirmed = window.confirm(
       nextApproved
@@ -431,7 +436,7 @@ export default function MasterAdminPage() {
     }
   };
 
-  const handleDeleteBusiness = async (biz: Business) => {
+  const handleDeleteBusiness = async (biz: ExtendedBusiness) => {
     const confirmed = window.confirm(
       `🚨 EXCLUIR DEFINITIVAMENTE?\n\nAtenção: Esta ação apaga "${biz.name}" permanentemente do guia e NÃO pode ser desfeita.\n\nDeseja realmente excluir?`
     );
@@ -465,12 +470,12 @@ export default function MasterAdminPage() {
   };
 
   const handleUpdatePlan = async (
-    biz: Business,
-    updates: Partial<Business>
+    biz: ExtendedBusiness,
+    updates: Partial<ExtendedBusiness>
   ) => {
     setUpdatingId(biz.id);
     try {
-      const nextUpdates: Partial<Business> = { ...updates };
+      const nextUpdates: Partial<ExtendedBusiness> = { ...updates };
       if (typeof nextUpdates.maxCategories === "number") {
         const limit = Math.max(1, nextUpdates.maxCategories);
         const existingList = Array.isArray(biz.categories) && biz.categories.length > 0
@@ -498,8 +503,8 @@ export default function MasterAdminPage() {
     }
   };
 
-  // Vincular plano completo do Catálogo à empresa (altera categorias, fotos, vídeos, destaque e regra padrão de cupom no card)
-  const handleSelectBusinessPlan = async (biz: Business, selectedPlanId: string) => {
+  // Vincular plano completo do Catálogo à empresa (altera categorias, fotos, vídeos, destaque, cupom e links/mapa)
+  const handleSelectBusinessPlan = async (biz: ExtendedBusiness, selectedPlanId: string) => {
     if (!selectedPlanId) {
       await handleUpdatePlan(biz, {
         planId: "",
@@ -526,6 +531,7 @@ export default function MasterAdminPage() {
       maxVideos: chosenPlan.maxVideos,
       isFeatured: Boolean(chosenPlan.hasFeaturedHome),
       showCouponOnCard: !isFreePlan,
+      allowExternalLinks: !isFreePlan,
     });
   };
 
@@ -1649,16 +1655,29 @@ export default function MasterAdminPage() {
                     biz.coupon?.active &&
                       (biz.coupon?.title || biz.coupon?.code)
                   );
+                  const isExplicitFreePlan =
+                    biz.planId === "gratis" ||
+                    biz.planId === "free" ||
+                    (matchedPlan ? (matchedPlan.price ?? 0) <= 0 : false);
+
                   const isPaidFallback =
-                    (biz.planId &&
+                    !isExplicitFreePlan &&
+                    ((Boolean(biz.planId) &&
                       biz.planId !== "gratis" &&
                       biz.planId !== "free") ||
-                    currentBizPhotos > freePlanDefaultPhotos ||
-                    currentBizVideos > 0 ||
-                    Boolean(biz.isFeatured);
+                      currentBizPhotos > Math.max(6, freePlanDefaultPhotos) ||
+                      currentBizVideos > 0 ||
+                      currentBizCategories > 1 ||
+                      Boolean(biz.isFeatured));
+
                   const isCouponAllowedOnCard =
                     typeof biz.showCouponOnCard === "boolean"
                       ? biz.showCouponOnCard
+                      : isPaidFallback;
+
+                  const isLinksAllowed =
+                    typeof biz.allowExternalLinks === "boolean"
+                      ? biz.allowExternalLinks
                       : isPaidFallback;
 
                   const allBizCategories = Array.from(
@@ -1732,6 +1751,17 @@ export default function MasterAdminPage() {
                               <Star className="w-3 h-3 fill-[#0A4D9C]" /> Patrocinada
                             </span>
                           )}
+
+                          <span
+                            className={`inline-flex items-center gap-1 text-[11px] font-extrabold uppercase px-2.5 py-1 rounded-full ${
+                              isLinksAllowed
+                                ? "bg-teal-100 text-teal-900"
+                                : "bg-slate-100 text-slate-600"
+                            }`}
+                          >
+                            <Globe className="w-3 h-3" />{" "}
+                            {isLinksAllowed ? "Links/Mapa Liberados" : "Só WhatsApp"}
+                          </span>
 
                           {hasRegisteredCoupon && (
                             <span
@@ -1892,6 +1922,27 @@ export default function MasterAdminPage() {
                               ))}
                             </select>
                           </label>
+
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() =>
+                              handleUpdatePlan(biz, {
+                                allowExternalLinks: !isLinksAllowed,
+                              })
+                            }
+                            title="Libera ou oculta Instagram, Site e Localização no Mapa na vitrine pública (no Grátis fica só WhatsApp)"
+                            className={`px-3 py-1.5 rounded-lg text-xs font-extrabold inline-flex items-center gap-1 transition cursor-pointer ${
+                              isLinksAllowed
+                                ? "bg-teal-600 text-white"
+                                : "bg-white border border-slate-300 text-slate-600 hover:bg-slate-100"
+                            }`}
+                          >
+                            <Globe className="w-3.5 h-3.5" />
+                            {isLinksAllowed
+                              ? "Links / Mapa Liberados"
+                              : "Sem Links / Mapa"}
+                          </button>
 
                           <button
                             type="button"
