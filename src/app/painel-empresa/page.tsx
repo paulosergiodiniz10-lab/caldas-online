@@ -72,6 +72,7 @@ import {
   Compass,
   ArrowLeft,
   Layers,
+  Globe,
 } from "lucide-react";
 
 const MASTER_EMAIL = "caldasonline10@gmail.com";
@@ -81,6 +82,7 @@ type ExtendedBusinessDoc = Business & {
   cep?: string;
   googleMapsUrl?: string;
   showAddressOnSite?: boolean;
+  allowExternalLinks?: boolean;
   acceptedTerms?: boolean;
 };
 
@@ -172,6 +174,9 @@ function BusinessDashboardContent() {
   const [showCouponOnCard, setShowCouponOnCard] = useState<boolean | undefined>(
     undefined
   );
+  const [allowExternalLinks, setAllowExternalLinks] = useState<
+    boolean | undefined
+  >(undefined);
   const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [showApprovalModal, setShowApprovalModal] = useState(false);
   const [fastTrackClicked, setFastTrackClicked] = useState(false);
@@ -261,10 +266,7 @@ function BusinessDashboardContent() {
       ? "Plano Personalizado"
       : "Grátis");
 
-  // Define se a empresa tem direito ao cupom:
-  // 1) Se você liberou/bloqueou explicitamente no Master (showCouponOnCard === true/false), obedece
-  // 2) Se estiver no plano Grátis, fica BLOQUEADO (mesmo que tenha 5 ou 6 fotos antigas)
-  // 3) Se estiver em qualquer plano pago, fica LIBERADO
+  // Define se a empresa está em plano pago
   const hasPaidTier =
     !isExplicitlyFree &&
     ((Boolean(planId) && planId !== "gratis" && planId !== "free") ||
@@ -275,6 +277,9 @@ function BusinessDashboardContent() {
 
   const canUseCoupon =
     typeof showCouponOnCard === "boolean" ? showCouponOnCard : hasPaidTier;
+
+  const canShowExternalLinks =
+    typeof allowExternalLinks === "boolean" ? allowExternalLinks : hasPaidTier;
 
   function applyBusinessToForm(data: ExtendedBusinessDoc) {
     setIsCreatingNewAd(false);
@@ -319,6 +324,11 @@ function BusinessDashboardContent() {
     setShowCouponOnCard(
       typeof data.showCouponOnCard === "boolean"
         ? data.showCouponOnCard
+        : undefined
+    );
+    setAllowExternalLinks(
+      typeof data.allowExternalLinks === "boolean"
+        ? data.allowExternalLinks
         : undefined
     );
     setAcceptedTerms(Boolean(data.acceptedTerms ?? data.isApproved));
@@ -385,6 +395,7 @@ function BusinessDashboardContent() {
     setPlanId("gratis");
     setPlanName("Grátis");
     setShowCouponOnCard(false);
+    setAllowExternalLinks(false);
     setAcceptedTerms(false);
     setViewsCount(0);
     setWhatsappClicks(0);
@@ -677,6 +688,7 @@ function BusinessDashboardContent() {
           address: "",
           googleMapsUrl: "",
           showAddressOnSite: true,
+          allowExternalLinks: false,
           lat: null,
           lng: null,
           whatsapp: "",
@@ -882,6 +894,7 @@ function BusinessDashboardContent() {
           planId: "gratis",
           planName: "Grátis",
           showCouponOnCard: false,
+          allowExternalLinks: false,
           lat: null,
           lng: null,
           isVerified: true,
@@ -1700,7 +1713,7 @@ function BusinessDashboardContent() {
 
                 <div className="sm:col-span-2">
                   <label className="block text-xs font-bold text-slate-700 mb-1">
-                    Link do Google Maps da Empresa (opcional — libera o botão &quot;Localização&quot; no site)
+                    Link do Google Maps da Empresa (opcional — libera o botão &quot;Localização&quot; nos planos pagos)
                   </label>
                   <div className="flex items-center gap-2">
                     <MapPin className="w-4 h-4 text-orange-500 shrink-0" />
@@ -1777,6 +1790,32 @@ function BusinessDashboardContent() {
                     className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm"
                   />
                 </div>
+
+                {/* AVISO SOBRE LINKS EXTERNOS E MAPA NO PLANO GRÁTIS */}
+                {!canShowExternalLinks ? (
+                  <div className="sm:col-span-2 rounded-2xl bg-amber-50/90 border border-amber-200 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                    <div className="flex items-start gap-2">
+                      <Lock className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+                      <p className="text-[11px] text-amber-950 leading-relaxed">
+                        <strong>Modo Plano Grátis:</strong> Você pode preencher seu Instagram, Site e Google Maps acima normalmente, mas na vitrine pública ficará ativo <strong>somente o botão do WhatsApp</strong>. Nos planos pagos os links e a localização no mapa são exibidos automaticamente.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setPanelTab("plans")}
+                      className="bg-[#FF7A00] hover:bg-orange-500 text-slate-950 font-extrabold text-[11px] px-3 py-2 rounded-xl shrink-0 transition cursor-pointer self-start sm:self-auto"
+                    >
+                      Ver Planos
+                    </button>
+                  </div>
+                ) : (
+                  <div className="sm:col-span-2 rounded-xl bg-teal-50/70 border border-teal-200/80 px-3.5 py-2 text-[11px] font-bold text-teal-900 flex items-center gap-1.5">
+                    <Globe className="w-3.5 h-3.5 text-teal-700 shrink-0" />
+                    <span>
+                      Instagram, Site e Localização no Mapa estão <strong>liberados</strong> para exibição pública na sua página.
+                    </span>
+                  </div>
+                )}
 
                 <div className="sm:col-span-2">
                   <label className="block text-xs font-bold text-slate-700 mb-1">
