@@ -29,6 +29,10 @@ interface FirestoreDoc {
   fields?: Record<string, FirestoreValue>;
 }
 
+type BusinessWithExtra = Business & {
+  allowExternalLinks?: boolean;
+};
+
 function parseFirestoreValue(val?: FirestoreValue): unknown {
   if (!val) return undefined;
   if (val.stringValue !== undefined) return val.stringValue;
@@ -139,9 +143,21 @@ function normalizeBusinessHours(raw?: Partial<BusinessHours>): BusinessHours | u
 }
 
 // Versão ultraleve da empresa para listas/cards (reduz o HTML enviado ao celular em ~80%)
-export function toCardBusiness(raw: Business): Business {
+export function toCardBusiness(raw: BusinessWithExtra): BusinessWithExtra {
   const firstPhoto =
     Array.isArray(raw.gallery) && raw.gallery.length > 0 ? [raw.gallery[0]] : [];
+
+  const hasPaidTierFallback =
+    (Boolean(raw.planId) && raw.planId !== "gratis" && raw.planId !== "free") ||
+    (raw.maxPhotos ?? 6) > 6 ||
+    (raw.maxVideos ?? 0) > 0 ||
+    (raw.maxCategories ?? 1) > 1 ||
+    Boolean(raw.isFeatured);
+
+  const isExternalLinksEligible =
+    typeof raw.allowExternalLinks === "boolean"
+      ? raw.allowExternalLinks
+      : hasPaidTierFallback;
 
   return {
     id: raw.id,
@@ -154,10 +170,10 @@ export function toCardBusiness(raw: Business): Business {
     description: (raw.description || "").slice(0, 140),
     neighborhood: raw.neighborhood || "",
     address: "",
-    googleMapsUrl: raw.googleMapsUrl || "",
-    showAddressOnSite: raw.showAddressOnSite !== false,
-    lat: typeof raw.lat === "number" ? raw.lat : null,
-    lng: typeof raw.lng === "number" ? raw.lng : null,
+    googleMapsUrl: isExternalLinksEligible ? raw.googleMapsUrl || "" : "",
+    showAddressOnSite: isExternalLinksEligible && raw.showAddressOnSite !== false,
+    lat: isExternalLinksEligible && typeof raw.lat === "number" ? raw.lat : null,
+    lng: isExternalLinksEligible && typeof raw.lng === "number" ? raw.lng : null,
     whatsapp: raw.whatsapp || "",
     logoUrl: raw.logoUrl || "",
     showcaseUrl: raw.showcaseUrl || "",
@@ -175,6 +191,7 @@ export function toCardBusiness(raw: Business): Business {
         }
       : undefined,
     showCouponOnCard: raw.showCouponOnCard,
+    allowExternalLinks: raw.allowExternalLinks,
     businessHours: normalizeBusinessHours(raw.businessHours),
     planId: raw.planId || "",
     isVerified: raw.isVerified !== false,
@@ -224,7 +241,7 @@ export async function getPublicBannersByPlacement(
 }
 
 export async function getPublicApprovedCardBusinesses(): Promise<Business[]> {
-  const docs = await fetchCollectionRest<Business>("businesses");
+  const docs = await fetchCollectionRest<BusinessWithExtra>("businesses");
   return docs
     .filter((b) => b.isApproved === true && Boolean(b.name))
     .map((b) => toCardBusiness(b));
