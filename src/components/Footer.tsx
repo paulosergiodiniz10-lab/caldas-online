@@ -90,16 +90,16 @@ export function Footer({ settings, vipGroupUrl, masterWhatsApp }: FooterProps) {
     <>
       <footer className="mt-12 space-y-6 pb-8">
         <div className="max-w-6xl mx-auto px-4 space-y-5">
-          {/* BANNER 1: CLUBE EXCLUSIVO / GRUPO VIP (VITRINE ILUMINADA COM CUPONS) */}
-          <div className="rounded-3xl bg-white border border-emerald-200/90 shadow-md overflow-hidden grid grid-cols-1 lg:grid-cols-12">
-            {/* Coluna Esquerda: Vitrine Iluminada de Cupons VIP */}
-            <div className="lg:col-span-4 relative bg-gradient-to-br from-[#059669] via-[#10B981] to-[#047857] p-6 flex flex-col justify-between overflow-hidden text-white">
+          {/* BANNER 1: CLUBE EXCLUSIVO / GRUPO VIP (DESTAQUE LARANJA/DOURADO + BOTÃO VERDE) */}
+          <div className="rounded-3xl bg-white border border-orange-200/90 shadow-md overflow-hidden grid grid-cols-1 lg:grid-cols-12">
+            {/* Coluna Esquerda: Vitrine Iluminada Laranja/Âmbar */}
+            <div className="lg:col-span-4 relative bg-gradient-to-br from-[#FF7A00] via-orange-500 to-[#FFB800] p-6 flex flex-col justify-between overflow-hidden text-slate-950">
               {/* Brilhos decorativos */}
-              <div className="absolute -top-12 -right-12 w-40 h-40 rounded-full bg-[#FFB800]/30 blur-2xl pointer-events-none" />
-              <div className="absolute -bottom-10 -left-10 w-36 h-36 rounded-full bg-white/20 blur-xl pointer-events-none" />
+              <div className="absolute -top-12 -right-12 w-40 h-40 rounded-full bg-white/35 blur-2xl pointer-events-none" />
+              <div className="absolute -bottom-10 -left-10 w-36 h-36 rounded-full bg-amber-200/40 blur-xl pointer-events-none" />
 
               <div className="relative z-10 flex items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1.5 bg-white/20 backdrop-blur-xs text-white text-[10px] font-black uppercase tracking-wider px-3 py-1 rounded-full border border-white/25">
+                <span className="inline-flex items-center gap-1.5 bg-slate-950/85 text-[#FFB800] text-[10px] font-black uppercase tracking-wider px-3 py-1 rounded-full shadow-2xs">
                   <Gift className="w-3.5 h-3.5 text-[#FFB800]" />
                   Acesso Gratuito
                 </span>
@@ -109,9 +109,9 @@ export function Footer({ settings, vipGroupUrl, masterWhatsApp }: FooterProps) {
               </div>
 
               {/* Card visual de Cupom em destaque */}
-              <div className="relative z-10 my-4 bg-white text-slate-900 rounded-2xl p-4 shadow-xl border-2 border-[#FFB800] transform -rotate-1">
+              <div className="relative z-10 my-4 bg-white text-slate-900 rounded-2xl p-4 shadow-xl border-2 border-slate-950/10 transform -rotate-1">
                 <div className="flex items-center justify-between gap-2 border-b border-dashed border-slate-200 pb-2.5 mb-2.5">
-                  <span className="text-[10px] font-black uppercase tracking-wider text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md">
+                  <span className="text-[10px] font-black uppercase tracking-wider text-orange-800 bg-orange-100 px-2 py-0.5 rounded-md">
                     CUPOM VIP DO DIA
                   </span>
                   <span className="text-xs font-black text-[#FF7A00]">
@@ -126,21 +126,21 @@ export function Footer({ settings, vipGroupUrl, masterWhatsApp }: FooterProps) {
                 </p>
               </div>
 
-              <div className="relative z-10 flex items-center gap-2 text-xs font-extrabold text-emerald-50">
-                <Ticket className="w-4 h-4 text-[#FFB800] shrink-0" />
+              <div className="relative z-10 flex items-center gap-2 text-xs font-black text-slate-950">
+                <Ticket className="w-4 h-4 text-slate-950 shrink-0" />
                 <span>Ofertas Relâmpago Todo Dia no WhatsApp</span>
               </div>
             </div>
 
             {/* Coluna Direita: Conteúdo e Botão */}
-            <div className="lg:col-span-8 p-6 sm:p-7 flex flex-col justify-between gap-5 bg-gradient-to-br from-white via-emerald-50/30 to-emerald-100/35">
+            <div className="lg:col-span-8 p-6 sm:p-7 flex flex-col justify-between gap-5 bg-gradient-to-br from-white via-orange-50/25 to-amber-50/35">
               <div className="space-y-2.5">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="inline-flex items-center gap-1.5 bg-slate-950 text-[#FFB800] text-[11px] font-black uppercase tracking-wider px-3 py-1 rounded-full shadow-2xs">
                     <Flame className="w-3.5 h-3.5 fill-[#FFB800]" />
                     {cfg.vipGroupBadge}
                   </span>
-                  <span className="text-[11px] font-bold text-emerald-800 bg-emerald-100/80 px-2.5 py-0.5 rounded-full">
+                  <span className="text-[11px] font-bold text-orange-900 bg-orange-100/80 px-2.5 py-0.5 rounded-full">
                     Vagas abertas • Sem spam
                   </span>
                 </div>
@@ -155,20 +155,20 @@ export function Footer({ settings, vipGroupUrl, masterWhatsApp }: FooterProps) {
 
                 {/* Mini-cards de vantagens */}
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1">
-                  <div className="bg-white border border-emerald-200/80 rounded-xl px-3 py-2 flex items-center gap-2 shadow-2xs">
-                    <CheckCircle2 className="w-4 h-4 text-[#1DB954] shrink-0" />
+                  <div className="bg-white border border-orange-200/80 rounded-xl px-3 py-2 flex items-center gap-2 shadow-2xs">
+                    <CheckCircle2 className="w-4 h-4 text-[#FF7A00] shrink-0" />
                     <span className="text-[11px] font-bold text-slate-800">
                       Pizzarias & Delivery
                     </span>
                   </div>
-                  <div className="bg-white border border-emerald-200/80 rounded-xl px-3 py-2 flex items-center gap-2 shadow-2xs">
-                    <CheckCircle2 className="w-4 h-4 text-[#1DB954] shrink-0" />
+                  <div className="bg-white border border-orange-200/80 rounded-xl px-3 py-2 flex items-center gap-2 shadow-2xs">
+                    <CheckCircle2 className="w-4 h-4 text-[#FF7A00] shrink-0" />
                     <span className="text-[11px] font-bold text-slate-800">
                       Hotéis & Parques
                     </span>
                   </div>
-                  <div className="bg-white border border-emerald-200/80 rounded-xl px-3 py-2 flex items-center gap-2 shadow-2xs">
-                    <CheckCircle2 className="w-4 h-4 text-[#1DB954] shrink-0" />
+                  <div className="bg-white border border-orange-200/80 rounded-xl px-3 py-2 flex items-center gap-2 shadow-2xs">
+                    <CheckCircle2 className="w-4 h-4 text-[#FF7A00] shrink-0" />
                     <span className="text-[11px] font-bold text-slate-800">
                       Lojas & Serviços
                     </span>
@@ -176,7 +176,7 @@ export function Footer({ settings, vipGroupUrl, masterWhatsApp }: FooterProps) {
                 </div>
               </div>
 
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 border-t border-emerald-200/60">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 border-t border-orange-200/60">
                 <p className="text-[11px] font-semibold text-slate-500">
                   Toque no botão ao lado para entrar agora na comunidade oficial:
                 </p>
