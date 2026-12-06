@@ -453,7 +453,7 @@ export default function MasterAdminPage() {
       const slug = `${createSlug(cleanName)}-${createdUid.slice(0, 5)}`;
       const selectedCat = newBizCategory.trim();
 
-      const newBusinessDoc: ExtendedBusiness = {
+      const newBusinessDoc = {
         id: slug,
         ownerId: createdUid,
         name: cleanName,
@@ -464,6 +464,8 @@ export default function MasterAdminPage() {
         description: "",
         neighborhood: "",
         address: "",
+        lat: null,
+        lng: null,
         whatsapp: cleanWa,
         logoUrl: "",
         showcaseUrl: "",
@@ -484,7 +486,7 @@ export default function MasterAdminPage() {
         viewsCount: 0,
         whatsappClicks: 0,
         createdAt: Date.now(),
-      };
+      } as ExtendedBusiness;
 
       await setDoc(doc(db, "businesses", slug), newBusinessDoc);
 
@@ -1827,7 +1829,6 @@ Você pode acessar para completar seus dados, fotos e horários (e se quiser tro
                     plans.find((p) => p.id === "gratis")?.maxPhotos ?? 5;
                   const rawBizPhotos = biz.maxPhotos ?? freePlanDefaultPhotos;
 
-                  // Detecta o plano vinculado (ou infere pelos limites atuais)
                   const matchedPlan =
                     plans.find((p) => p.id === biz.planId) ||
                     plans.find(
@@ -2929,7 +2930,6 @@ Você pode acessar para completar seus dados, fotos e horários (e se quiser tro
                         : "border-slate-200 bg-slate-50/50 hover:border-slate-300"
                     }`}
                   >
-                    {/* Barra superior de posição e arraste */}
                     <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-slate-200/70">
                       <div className="inline-flex items-center gap-1.5 text-[11px] font-black text-slate-600">
                         <GripVertical className="w-4 h-4 text-slate-400" />
@@ -2963,7 +2963,6 @@ Você pode acessar para completar seus dados, fotos e horários (e se quiser tro
                       </div>
                     </div>
 
-                    {/* Conteúdo principal da Categoria */}
                     <div className="flex items-center justify-between gap-2.5">
                       <div className="flex items-center gap-3 min-w-0">
                         <div
@@ -3130,7 +3129,6 @@ Você pode acessar para completar seus dados, fotos e horários (e se quiser tro
         {/* ABA 6: MAIS PROCURADOS + WHATSAPP MASTER & GRUPO VIP */}
         {activeTab === "settings" && (
           <form onSubmit={handleSaveSettings} className="space-y-6">
-            {/* BLOCO 1: MAIS PROCURADOS DA PÁGINA INICIAL */}
             <div className="bg-white rounded-2xl p-5 sm:p-6 shadow-sm border border-slate-100 space-y-5">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100">
                 <div className="flex items-center gap-2.5">
@@ -3204,7 +3202,6 @@ Você pode acessar para completar seus dados, fotos e horários (e se quiser tro
                 </div>
               </div>
 
-              {/* Adicionar Novo Termo */}
               <div className="bg-slate-50 p-4 rounded-2xl border border-slate-200/80 space-y-3">
                 <p className="text-xs font-extrabold text-slate-800">
                   Adicionar botão de busca rápida:
@@ -3234,7 +3231,6 @@ Você pode acessar para completar seus dados, fotos e horários (e se quiser tro
                 </div>
               </div>
 
-              {/* Lista dos Termos */}
               {(settings.mostSearchedItems || []).length === 0 ? (
                 <div className="bg-amber-50/70 border border-amber-200 rounded-2xl p-4 text-xs text-amber-900 font-semibold">
                   Nenhum termo cadastrado no momento. Sem termos cadastrados, a seção também fica oculta na Página Inicial.
@@ -3268,7 +3264,6 @@ Você pode acessar para completar seus dados, fotos e horários (e se quiser tro
               )}
             </div>
 
-            {/* BLOCO 2: WHATSAPP MASTER & GRUPO VIP */}
             <div className="bg-white rounded-2xl p-5 sm:p-6 shadow-sm border border-slate-100 space-y-5">
               <h2 className="text-lg font-black text-slate-900">
                 Grupo VIP e WhatsApp Master
