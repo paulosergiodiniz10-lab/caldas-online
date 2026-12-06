@@ -146,7 +146,6 @@ export function BusinessProfileClient({
   }, []);
 
   useEffect(() => {
-    // Se já veio pronto do servidor, apenas incrementa a visualização em segundo plano sem bloquear a tela
     if (hasInitialBusiness) {
       if (
         initialBusiness?.id &&
@@ -224,7 +223,6 @@ export function BusinessProfileClient({
         .map((url) => optimizeCloudinaryUrl(url))
     : [];
 
-  // Navegação por teclado no Lightbox (Esc, Seta Esquerda, Seta Direita)
   useEffect(() => {
     if (lightboxIndex === null || galleryPhotos.length === 0) return;
 
@@ -293,7 +291,6 @@ export function BusinessProfileClient({
   const isOwner = Boolean(currentUserUid && business.ownerId === currentUserUid);
   const canPreview = isMasterUser || isOwner;
 
-  // Bloqueia acesso público enquanto não estiver aprovada pelo Master
   if (isPendingOrBlocked && !canPreview) {
     return (
       <div className="min-h-screen flex flex-col bg-slate-50">
@@ -404,11 +401,11 @@ export function BusinessProfileClient({
   const couponTitle = business.coupon?.title || "Desconto Especial";
   const couponRules = business.coupon?.rules || "";
 
+  // Data exata do dia em que o visitante está acessando/baixando o cupom
   const nowDate = issuedAt || new Date();
-  const expiresDate = new Date(nowDate.getTime() + 24 * 60 * 60 * 1000);
-  const validUntilText = formatDateTimePtBr(expiresDate);
+  const issuedDateTimeText = formatDateTimePtBr(nowDate);
 
-  const fullCouponMessage = `Olá! Estou no site *Caldas Novas Online* na página da empresa *${business.name}* e quero utilizar o cupom *${couponCode}* (${couponTitle}), válido até ${validUntilText}. Como devo proceder?`;
+  const fullCouponMessage = `Olá! Estou no site *Caldas Novas Online* na página da empresa *${business.name}* e quero utilizar o cupom *${couponCode}* (${couponTitle}), emitido em ${issuedDateTimeText} (válido por 24h). Como devo proceder?`;
 
   const couponWaUrl = cleanPhone
     ? `https://wa.me/${waPhone}?text=${encodeURIComponent(fullCouponMessage)}`
@@ -426,7 +423,7 @@ export function BusinessProfileClient({
 
   const buildCouponCanvas = (): HTMLCanvasElement | null => {
     const emitNow = new Date();
-    const expire24h = new Date(emitNow.getTime() + 24 * 60 * 60 * 1000);
+    setIssuedAt(emitNow);
 
     const canvas = document.createElement("canvas");
     canvas.width = 1080;
@@ -523,16 +520,16 @@ export function BusinessProfileClient({
     ctx.fillStyle = "#FEF2F2";
     ctx.beginPath();
     if (typeof ctx.roundRect === "function") {
-      ctx.roundRect(140, badgeY, 800, 52, 16);
+      ctx.roundRect(130, badgeY, 820, 52, 16);
     } else {
-      ctx.rect(140, badgeY, 800, 52);
+      ctx.rect(130, badgeY, 820, 52);
     }
     ctx.fill();
 
     ctx.fillStyle = "#B91C1C";
     ctx.font = "800 22px sans-serif";
     ctx.fillText(
-      `⏳ VÁLIDO POR 24H • Expira em ${formatDateTimePtBr(expire24h)}`,
+      `📅 Emitido em ${formatDateTimePtBr(emitNow)} • Válido por 24h`,
       540,
       badgeY + 34
     );
@@ -845,7 +842,7 @@ export function BusinessProfileClient({
           )}
         </div>
 
-        {/* CUPOM DE DESCONTO INTELIGENTE (VÁLIDO POR 24H) */}
+        {/* CUPOM DE DESCONTO INTELIGENTE (DATA DO DIA + VÁLIDO POR 24H) */}
         {hasCoupon && (
           <div className="rounded-3xl bg-gradient-to-r from-[#FF7A00] via-orange-500 to-[#FFB800] p-5 sm:p-7 shadow-md text-slate-950 space-y-4">
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
@@ -871,7 +868,7 @@ export function BusinessProfileClient({
                     </p>
                   )}
                   <p className="text-xs font-semibold text-slate-950/85 pt-1">
-                    💡 Copie a mensagem para enviar no WhatsApp ou salve a imagem do cupom (válido por 24h até {validUntilText}).
+                    💡 Copie a mensagem para enviar no WhatsApp ou salve a imagem do cupom (emitido em {issuedDateTimeText} • válido por 24h).
                   </p>
                 </div>
               </div>
