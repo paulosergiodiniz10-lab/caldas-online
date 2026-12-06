@@ -17,6 +17,7 @@ import {
   Sparkles,
   CheckCircle2,
   Star,
+  Gift,
 } from "lucide-react";
 import { SiteSettings, UtilityDoc } from "@/types";
 import { DEFAULT_SITE_SETTINGS, DEFAULT_UTILITIES } from "@/lib/constants";
@@ -89,37 +90,50 @@ export function Footer({ settings, vipGroupUrl, masterWhatsApp }: FooterProps) {
     <>
       <footer className="mt-12 space-y-6 pb-8">
         <div className="max-w-6xl mx-auto px-4 space-y-5">
-          {/* BANNER 1: CLUBE EXCLUSIVO / GRUPO VIP (CARD CLARO COM FOTO HUMANA) */}
+          {/* BANNER 1: CLUBE EXCLUSIVO / GRUPO VIP (VITRINE ILUMINADA COM CUPONS) */}
           <div className="rounded-3xl bg-white border border-emerald-200/90 shadow-md overflow-hidden grid grid-cols-1 lg:grid-cols-12">
-            {/* Coluna da Foto Humana */}
-            <div className="lg:col-span-4 relative min-h-[210px] sm:min-h-[240px] bg-emerald-950 overflow-hidden">
-              <img
-                src="https://images.unsplash.com/photo-1556742049-0cfed4f6a45d?auto=format&fit=crop&w=800&q=80"
-                alt="Cliente aproveitando cupons e ofertas no celular em Caldas Novas"
-                loading="lazy"
-                decoding="async"
-                className="w-full h-full object-cover object-center opacity-95"
-              />
-              <div className="absolute inset-0 bg-gradient-to-t from-emerald-950/80 via-emerald-950/15 to-transparent lg:bg-gradient-to-r lg:from-transparent lg:to-emerald-950/25" />
+            {/* Coluna Esquerda: Vitrine Iluminada de Cupons VIP */}
+            <div className="lg:col-span-4 relative bg-gradient-to-br from-[#059669] via-[#10B981] to-[#047857] p-6 flex flex-col justify-between overflow-hidden text-white">
+              {/* Brilhos decorativos */}
+              <div className="absolute -top-12 -right-12 w-40 h-40 rounded-full bg-[#FFB800]/30 blur-2xl pointer-events-none" />
+              <div className="absolute -bottom-10 -left-10 w-36 h-36 rounded-full bg-white/20 blur-xl pointer-events-none" />
 
-              {/* Selo flutuante estilo notificação */}
-              <div className="absolute bottom-3.5 left-3.5 right-3.5 sm:right-auto bg-white/95 backdrop-blur-xs rounded-2xl px-3.5 py-2.5 shadow-lg border border-emerald-100 flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-xl bg-[#1DB954] text-white flex items-center justify-center shrink-0">
-                  <Ticket className="w-5 h-5" />
+              <div className="relative z-10 flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 bg-white/20 backdrop-blur-xs text-white text-[10px] font-black uppercase tracking-wider px-3 py-1 rounded-full border border-white/25">
+                  <Gift className="w-3.5 h-3.5 text-[#FFB800]" />
+                  Acesso Gratuito
+                </span>
+                <span className="w-9 h-9 rounded-full bg-white text-[#1DB954] flex items-center justify-center shadow-md">
+                  <MessageCircle className="w-5 h-5 fill-[#1DB954]" />
+                </span>
+              </div>
+
+              {/* Card visual de Cupom em destaque */}
+              <div className="relative z-10 my-4 bg-white text-slate-900 rounded-2xl p-4 shadow-xl border-2 border-[#FFB800] transform -rotate-1">
+                <div className="flex items-center justify-between gap-2 border-b border-dashed border-slate-200 pb-2.5 mb-2.5">
+                  <span className="text-[10px] font-black uppercase tracking-wider text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md">
+                    CUPOM VIP DO DIA
+                  </span>
+                  <span className="text-xs font-black text-[#FF7A00]">
+                    ATÉ 50% OFF
+                  </span>
                 </div>
-                <div className="min-w-0">
-                  <p className="text-[11px] font-black text-slate-900 leading-tight">
-                    Ofertas Relâmpago Todo Dia
-                  </p>
-                  <p className="text-[10px] font-semibold text-emerald-700 truncate">
-                    Direto no seu WhatsApp • 100% Grátis
-                  </p>
-                </div>
+                <p className="text-sm font-black text-slate-900 leading-snug">
+                  Descontos exclusivos em Caldas Novas
+                </p>
+                <p className="text-[11px] font-semibold text-slate-500 mt-0.5">
+                  Liberados primeiro para membros do grupo
+                </p>
+              </div>
+
+              <div className="relative z-10 flex items-center gap-2 text-xs font-extrabold text-emerald-50">
+                <Ticket className="w-4 h-4 text-[#FFB800] shrink-0" />
+                <span>Ofertas Relâmpago Todo Dia no WhatsApp</span>
               </div>
             </div>
 
-            {/* Coluna de Conteúdo e Ação */}
-            <div className="lg:col-span-8 p-6 sm:p-7 flex flex-col justify-between gap-5 bg-gradient-to-br from-white via-emerald-50/40 to-emerald-100/40">
+            {/* Coluna Direita: Conteúdo e Botão */}
+            <div className="lg:col-span-8 p-6 sm:p-7 flex flex-col justify-between gap-5 bg-gradient-to-br from-white via-emerald-50/30 to-emerald-100/35">
               <div className="space-y-2.5">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="inline-flex items-center gap-1.5 bg-slate-950 text-[#FFB800] text-[11px] font-black uppercase tracking-wider px-3 py-1 rounded-full shadow-2xs">
@@ -141,19 +155,19 @@ export function Footer({ settings, vipGroupUrl, masterWhatsApp }: FooterProps) {
 
                 {/* Mini-cards de vantagens */}
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1">
-                  <div className="bg-white/90 border border-emerald-200/70 rounded-xl px-3 py-2 flex items-center gap-2">
+                  <div className="bg-white border border-emerald-200/80 rounded-xl px-3 py-2 flex items-center gap-2 shadow-2xs">
                     <CheckCircle2 className="w-4 h-4 text-[#1DB954] shrink-0" />
                     <span className="text-[11px] font-bold text-slate-800">
                       Pizzarias & Delivery
                     </span>
                   </div>
-                  <div className="bg-white/90 border border-emerald-200/70 rounded-xl px-3 py-2 flex items-center gap-2">
+                  <div className="bg-white border border-emerald-200/80 rounded-xl px-3 py-2 flex items-center gap-2 shadow-2xs">
                     <CheckCircle2 className="w-4 h-4 text-[#1DB954] shrink-0" />
                     <span className="text-[11px] font-bold text-slate-800">
                       Hotéis & Parques
                     </span>
                   </div>
-                  <div className="bg-white/90 border border-emerald-200/70 rounded-xl px-3 py-2 flex items-center gap-2">
+                  <div className="bg-white border border-emerald-200/80 rounded-xl px-3 py-2 flex items-center gap-2 shadow-2xs">
                     <CheckCircle2 className="w-4 h-4 text-[#1DB954] shrink-0" />
                     <span className="text-[11px] font-bold text-slate-800">
                       Lojas & Serviços
