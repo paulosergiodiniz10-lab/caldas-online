@@ -13,6 +13,10 @@ import {
   ShieldAlert,
   PhoneCall,
   X,
+  Ticket,
+  Sparkles,
+  CheckCircle2,
+  Star,
 } from "lucide-react";
 import { SiteSettings, UtilityDoc } from "@/types";
 import { DEFAULT_SITE_SETTINGS, DEFAULT_UTILITIES } from "@/lib/constants";
@@ -85,55 +89,134 @@ export function Footer({ settings, vipGroupUrl, masterWhatsApp }: FooterProps) {
     <>
       <footer className="mt-12 space-y-6 pb-8">
         <div className="max-w-6xl mx-auto px-4 space-y-5">
-          {/* BANNER 1: CLUBE EXCLUSIVO / GRUPO VIP (VERDE ESMERALDA VIP) */}
-          <div className="rounded-3xl bg-gradient-to-r from-[#064E3B] via-[#047857] to-[#059669] p-6 sm:p-8 shadow-md flex flex-col md:flex-row items-start md:items-center justify-between gap-6 text-white">
-            <div className="space-y-2 max-w-2xl">
-              <span className="inline-flex items-center gap-1.5 bg-slate-950/60 text-[#FFB800] border border-white/15 text-[11px] font-black uppercase tracking-wider px-3 py-1 rounded-full">
-                <Flame className="w-3.5 h-3.5 fill-[#FFB800]" />
-                {cfg.vipGroupBadge}
-              </span>
-              <h2 className="text-2xl sm:text-3xl font-black text-white leading-tight">
-                {cfg.vipGroupTitle}
-              </h2>
-              <p className="text-sm text-emerald-50/90 font-medium leading-relaxed">
-                {cfg.vipGroupSubtitle}
-              </p>
+          {/* BANNER 1: CLUBE EXCLUSIVO / GRUPO VIP (CARD CLARO COM FOTO HUMANA) */}
+          <div className="rounded-3xl bg-white border border-emerald-200/90 shadow-md overflow-hidden grid grid-cols-1 lg:grid-cols-12">
+            {/* Coluna da Foto Humana */}
+            <div className="lg:col-span-4 relative min-h-[210px] sm:min-h-[240px] bg-emerald-950 overflow-hidden">
+              <img
+                src="https://images.unsplash.com/photo-1556742049-0cfed4f6a45d?auto=format&fit=crop&w=800&q=80"
+                alt="Cliente aproveitando cupons e ofertas no celular em Caldas Novas"
+                loading="lazy"
+                decoding="async"
+                className="w-full h-full object-cover object-center opacity-95"
+              />
+              <div className="absolute inset-0 bg-gradient-to-t from-emerald-950/80 via-emerald-950/15 to-transparent lg:bg-gradient-to-r lg:from-transparent lg:to-emerald-950/25" />
+
+              {/* Selo flutuante estilo notificação */}
+              <div className="absolute bottom-3.5 left-3.5 right-3.5 sm:right-auto bg-white/95 backdrop-blur-xs rounded-2xl px-3.5 py-2.5 shadow-lg border border-emerald-100 flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-[#1DB954] text-white flex items-center justify-center shrink-0">
+                  <Ticket className="w-5 h-5" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-[11px] font-black text-slate-900 leading-tight">
+                    Ofertas Relâmpago Todo Dia
+                  </p>
+                  <p className="text-[10px] font-semibold text-emerald-700 truncate">
+                    Direto no seu WhatsApp • 100% Grátis
+                  </p>
+                </div>
+              </div>
             </div>
 
-            <a
-              href={resolveVipHref()}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="bg-white hover:bg-emerald-50 text-[#064E3B] font-extrabold text-xs sm:text-sm px-6 py-4 rounded-2xl shadow-lg inline-flex items-center gap-2.5 transition shrink-0 w-full md:w-auto justify-center"
-            >
-              <MessageCircle className="w-5 h-5 text-[#1DB954] fill-[#1DB954]" />
-              {cfg.vipGroupButtonText}
-            </a>
+            {/* Coluna de Conteúdo e Ação */}
+            <div className="lg:col-span-8 p-6 sm:p-7 flex flex-col justify-between gap-5 bg-gradient-to-br from-white via-emerald-50/40 to-emerald-100/40">
+              <div className="space-y-2.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="inline-flex items-center gap-1.5 bg-slate-950 text-[#FFB800] text-[11px] font-black uppercase tracking-wider px-3 py-1 rounded-full shadow-2xs">
+                    <Flame className="w-3.5 h-3.5 fill-[#FFB800]" />
+                    {cfg.vipGroupBadge}
+                  </span>
+                  <span className="text-[11px] font-bold text-emerald-800 bg-emerald-100/80 px-2.5 py-0.5 rounded-full">
+                    Vagas abertas • Sem spam
+                  </span>
+                </div>
+
+                <h2 className="text-2xl sm:text-3xl font-black text-slate-900 leading-tight">
+                  {cfg.vipGroupTitle}
+                </h2>
+
+                <p className="text-xs sm:text-sm text-slate-600 font-medium leading-relaxed">
+                  {cfg.vipGroupSubtitle}
+                </p>
+
+                {/* Mini-cards de vantagens */}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1">
+                  <div className="bg-white/90 border border-emerald-200/70 rounded-xl px-3 py-2 flex items-center gap-2">
+                    <CheckCircle2 className="w-4 h-4 text-[#1DB954] shrink-0" />
+                    <span className="text-[11px] font-bold text-slate-800">
+                      Pizzarias & Delivery
+                    </span>
+                  </div>
+                  <div className="bg-white/90 border border-emerald-200/70 rounded-xl px-3 py-2 flex items-center gap-2">
+                    <CheckCircle2 className="w-4 h-4 text-[#1DB954] shrink-0" />
+                    <span className="text-[11px] font-bold text-slate-800">
+                      Hotéis & Parques
+                    </span>
+                  </div>
+                  <div className="bg-white/90 border border-emerald-200/70 rounded-xl px-3 py-2 flex items-center gap-2">
+                    <CheckCircle2 className="w-4 h-4 text-[#1DB954] shrink-0" />
+                    <span className="text-[11px] font-bold text-slate-800">
+                      Lojas & Serviços
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 border-t border-emerald-200/60">
+                <p className="text-[11px] font-semibold text-slate-500">
+                  Toque no botão ao lado para entrar agora na comunidade oficial:
+                </p>
+
+                <a
+                  href={resolveVipHref()}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="bg-[#1DB954] hover:bg-[#18a349] active:scale-[0.98] text-white font-extrabold text-xs sm:text-sm px-6 py-3.5 rounded-2xl shadow-md inline-flex items-center justify-center gap-2.5 transition shrink-0"
+                >
+                  <MessageCircle className="w-5 h-5 fill-white" />
+                  {cfg.vipGroupButtonText}
+                </a>
+              </div>
+            </div>
           </div>
 
           {/* BANNER 2: ANUNCIE NO CALDAS NOVAS ONLINE */}
-          <div className="rounded-3xl bg-[#0A4D9C] p-6 sm:p-8 shadow-md flex flex-col md:flex-row items-start md:items-center justify-between gap-6 text-white">
-            <div className="flex items-start gap-4 max-w-2xl">
-              <div className="w-12 h-12 rounded-2xl bg-white/10 text-[#FFB800] flex items-center justify-center shrink-0 mt-0.5">
+          <div className="rounded-3xl bg-gradient-to-r from-[#0A4D9C] via-[#0b56b0] to-[#062F63] p-6 sm:p-8 shadow-md flex flex-col lg:flex-row items-start lg:items-center justify-between gap-6 text-white relative overflow-hidden">
+            <div className="flex items-start gap-4 max-w-2xl relative z-10">
+              <div className="w-13 h-13 rounded-2xl bg-white/12 border border-white/15 text-[#FFB800] flex items-center justify-center shrink-0 mt-0.5 shadow-inner">
                 <Megaphone className="w-6 h-6" />
               </div>
-              <div className="space-y-1">
-                <h2 className="text-xl sm:text-2xl font-black uppercase tracking-tight">
+              <div className="space-y-2">
+                <span className="inline-flex items-center gap-1.5 bg-white/12 text-[#FFB800] text-[10px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full">
+                  <Sparkles className="w-3 h-3" /> Para Empresas e Profissionais
+                </span>
+
+                <h2 className="text-xl sm:text-2xl font-black uppercase tracking-tight leading-tight">
                   {cfg.advertiseTitle}
                 </h2>
-                <p className="text-sm text-blue-100 leading-relaxed">
+
+                <p className="text-xs sm:text-sm text-blue-100 leading-relaxed">
                   {cfg.advertiseSubtitle}
                 </p>
+
+                <div className="flex flex-wrap items-center gap-2 pt-1 text-[11px] font-bold text-blue-100">
+                  <span className="inline-flex items-center gap-1 bg-white/10 px-2.5 py-1 rounded-lg">
+                    <Star className="w-3 h-3 text-[#FFB800] fill-[#FFB800]" /> Plano Grátis ou VIP
+                  </span>
+                  <span className="inline-flex items-center gap-1 bg-white/10 px-2.5 py-1 rounded-lg">
+                    <MessageCircle className="w-3 h-3 text-[#1DB954]" /> Clientes direto no Zap
+                  </span>
+                </div>
               </div>
             </div>
 
-            <div className="flex flex-col sm:flex-row md:flex-col gap-2.5 w-full md:w-auto shrink-0">
+            <div className="flex flex-col sm:flex-row lg:flex-col gap-2.5 w-full lg:w-auto shrink-0 relative z-10">
               {isExternalRegister ? (
                 <a
                   href={cfg.advertiseRegisterUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="bg-white hover:bg-blue-50 text-[#0A4D9C] font-extrabold text-xs sm:text-sm px-6 py-3 rounded-xl shadow inline-flex items-center justify-center gap-2 transition"
+                  className="bg-white hover:bg-blue-50 text-[#0A4D9C] font-extrabold text-xs sm:text-sm px-6 py-3.5 rounded-xl shadow inline-flex items-center justify-center gap-2 transition"
                 >
                   {cfg.advertiseRegisterText}
                   <ArrowRight className="w-4 h-4" />
@@ -141,7 +224,7 @@ export function Footer({ settings, vipGroupUrl, masterWhatsApp }: FooterProps) {
               ) : (
                 <Link
                   href={cfg.advertiseRegisterUrl || "/painel-empresa"}
-                  className="bg-white hover:bg-blue-50 text-[#0A4D9C] font-extrabold text-xs sm:text-sm px-6 py-3 rounded-xl shadow inline-flex items-center justify-center gap-2 transition"
+                  className="bg-white hover:bg-blue-50 text-[#0A4D9C] font-extrabold text-xs sm:text-sm px-6 py-3.5 rounded-xl shadow inline-flex items-center justify-center gap-2 transition"
                 >
                   {cfg.advertiseRegisterText}
                   <ArrowRight className="w-4 h-4" />
@@ -152,7 +235,7 @@ export function Footer({ settings, vipGroupUrl, masterWhatsApp }: FooterProps) {
                 href={advertiseWaUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="bg-[#1DB954] hover:bg-[#18a349] text-white font-extrabold text-xs sm:text-sm px-6 py-3 rounded-xl shadow inline-flex items-center justify-center gap-2 transition"
+                className="bg-[#1DB954] hover:bg-[#18a349] text-white font-extrabold text-xs sm:text-sm px-6 py-3.5 rounded-xl shadow inline-flex items-center justify-center gap-2 transition"
               >
                 <MessageCircle className="w-4 h-4 fill-white" />
                 {cfg.advertiseWhatsappText}
