@@ -857,7 +857,6 @@ function BusinessDashboardContent() {
     e.preventDefault();
     if (!user) return;
 
-    // Suporte Master pode salvar parciais se necessário; lojistas passam pela trava completa
     if (!isMasterUser) {
       const missing = collectMissingItems();
       if (missing.length > 0) {
@@ -909,7 +908,6 @@ function BusinessDashboardContent() {
 
       const finalCouponActive = canUseCoupon ? couponActive : false;
 
-      // Preserva sempre o ownerId original do cliente quando editado pelo Master
       const effectiveOwnerId = businessOwnerId || user.uid;
 
       const payload = {
@@ -1516,47 +1514,64 @@ function BusinessDashboardContent() {
         {/* ABA 1: FORMULÁRIO DE EDIÇÃO DA EMPRESA DIVIDIDO EM 4 ETAPAS */}
         {panelTab === "edit" && (
           <form onSubmit={handleSaveBusiness} noValidate className="space-y-6">
-            {/* NAVEGAÇÃO POR ETAPAS (ABAS DA FICHA DE CADASTRO) */}
-            <div className="bg-white rounded-2xl p-3 shadow-sm border border-slate-100 grid grid-cols-2 lg:grid-cols-4 gap-2">
-              {formStepsList.map((st) => {
-                const isActive = formStep === st.id;
-                return (
-                  <button
-                    key={st.id}
-                    type="button"
-                    onClick={() => setFormStep(st.id)}
-                    className={`p-3 rounded-xl border text-left transition cursor-pointer flex items-start gap-2.5 ${
-                      isActive
-                        ? "bg-[#0A4D9C] text-white border-[#0A4D9C] shadow-xs"
-                        : "bg-slate-50/70 hover:bg-slate-100 text-slate-800 border-slate-200/80"
-                    }`}
-                  >
-                    <span
-                      className={`w-6 h-6 rounded-full text-xs font-black flex items-center justify-center shrink-0 mt-0.5 ${
+            {/* CABEÇALHO + NAVEGAÇÃO POR ETAPAS (ABAS DA FICHA DE CADASTRO EM ROXO) */}
+            <div className="bg-white rounded-2xl p-4 sm:p-5 shadow-sm border border-purple-200/80 space-y-3.5">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+                <div>
+                  <h2 className="text-sm sm:text-base font-black text-slate-900">
+                    Complete seu cadastro navegando pelas 4 etapas abaixo
+                  </h2>
+                  <p className="text-xs text-slate-500">
+                    Clique nas abas para preencher cada seção ou use o botão{" "}
+                    <strong className="text-purple-700">Próxima Etapa</strong>.
+                  </p>
+                </div>
+                <span className="text-[11px] font-extrabold text-purple-700 bg-purple-50 border border-purple-200 px-3 py-1 rounded-full self-start sm:self-auto">
+                  Etapa {formStepsList.find((s) => s.id === formStep)?.num} de 4
+                </span>
+              </div>
+
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
+                {formStepsList.map((st) => {
+                  const isActive = formStep === st.id;
+                  return (
+                    <button
+                      key={st.id}
+                      type="button"
+                      onClick={() => setFormStep(st.id)}
+                      className={`p-3 rounded-xl border text-left transition cursor-pointer flex items-start gap-2.5 ${
                         isActive
-                          ? "bg-white text-[#0A4D9C]"
-                          : st.done
-                          ? "bg-emerald-500 text-white"
-                          : "bg-slate-200 text-slate-700"
+                          ? "bg-purple-600 text-white border-purple-600 shadow-sm"
+                          : "bg-slate-50/70 hover:bg-purple-50/60 text-slate-800 border-slate-200/80 hover:border-purple-300"
                       }`}
                     >
-                      {st.done && !isActive ? "✓" : st.num}
-                    </span>
-                    <div className="min-w-0">
-                      <p className="text-xs font-extrabold leading-tight truncate">
-                        {st.title}
-                      </p>
-                      <p
-                        className={`text-[10px] truncate mt-0.5 ${
-                          isActive ? "text-blue-100" : "text-slate-500"
+                      <span
+                        className={`w-6 h-6 rounded-full text-xs font-black flex items-center justify-center shrink-0 mt-0.5 ${
+                          isActive
+                            ? "bg-white text-purple-700"
+                            : st.done
+                            ? "bg-emerald-500 text-white"
+                            : "bg-slate-200 text-slate-700"
                         }`}
                       >
-                        {st.subtitle}
-                      </p>
-                    </div>
-                  </button>
-                );
-              })}
+                        {st.done && !isActive ? "✓" : st.num}
+                      </span>
+                      <div className="min-w-0">
+                        <p className="text-xs font-extrabold leading-tight truncate">
+                          {st.title}
+                        </p>
+                        <p
+                          className={`text-[10px] truncate mt-0.5 ${
+                            isActive ? "text-purple-100" : "text-slate-500"
+                          }`}
+                        >
+                          {st.subtitle}
+                        </p>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
             {/* ETAPA 1: DADOS PRINCIPAIS, CATEGORIAS E ENDEREÇO */}
@@ -2011,7 +2026,7 @@ function BusinessDashboardContent() {
                   <button
                     type="button"
                     onClick={() => handleGoToStep("hours")}
-                    className="bg-[#0A4D9C] hover:bg-[#062F63] text-white font-extrabold text-xs px-5 py-3 rounded-xl inline-flex items-center gap-2 shadow-sm transition cursor-pointer"
+                    className="bg-purple-600 hover:bg-purple-700 text-white font-extrabold text-xs px-5 py-3 rounded-xl inline-flex items-center gap-2 shadow-sm transition cursor-pointer"
                   >
                     Próxima Etapa: Horários
                     <ArrowRight className="w-4 h-4" />
@@ -2025,7 +2040,7 @@ function BusinessDashboardContent() {
               <div className="bg-white rounded-2xl p-5 sm:p-6 shadow-sm border border-slate-100 space-y-5">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 border-b border-slate-100">
                   <div className="flex items-center gap-2">
-                    <Clock className="w-5 h-5 text-[#0A4D9C]" />
+                    <Clock className="w-5 h-5 text-purple-600" />
                     <div>
                       <h2 className="font-extrabold text-slate-900">
                         2. Horário de Funcionamento
@@ -2036,7 +2051,7 @@ function BusinessDashboardContent() {
                     </div>
                   </div>
 
-                  <label className="inline-flex items-center gap-2 text-xs font-extrabold text-slate-800 cursor-pointer bg-blue-50 px-3.5 py-2 rounded-xl">
+                  <label className="inline-flex items-center gap-2 text-xs font-extrabold text-slate-800 cursor-pointer bg-purple-50 px-3.5 py-2 rounded-xl">
                     <input
                       type="checkbox"
                       checked={businessHours.enabled}
@@ -2046,7 +2061,7 @@ function BusinessDashboardContent() {
                           enabled: e.target.checked,
                         })
                       }
-                      className="w-4 h-4 accent-[#0A4D9C]"
+                      className="w-4 h-4 accent-purple-600"
                     />
                     Exibir Horário de Funcionamento
                   </label>
@@ -2074,7 +2089,7 @@ function BusinessDashboardContent() {
                         <button
                           type="button"
                           onClick={handleCopyMondayToWeekdays}
-                          className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0A4D9C] hover:bg-blue-50 px-3 py-2 rounded-xl transition cursor-pointer"
+                          className="inline-flex items-center gap-1.5 text-xs font-bold text-purple-700 hover:bg-purple-50 px-3 py-2 rounded-xl transition cursor-pointer"
                         >
                           <Copy className="w-3.5 h-3.5" />
                           Replicar Segunda para Seg–Sex
@@ -2102,7 +2117,7 @@ function BusinessDashboardContent() {
                                       e.target.checked
                                     )
                                   }
-                                  className="w-4 h-4 accent-[#0A4D9C]"
+                                  className="w-4 h-4 accent-purple-600"
                                 />
                                 <span>{day.label}</span>
                               </label>
@@ -2170,7 +2185,7 @@ function BusinessDashboardContent() {
                   <button
                     type="button"
                     onClick={() => handleGoToStep("media")}
-                    className="bg-[#0A4D9C] hover:bg-[#062F63] text-white font-extrabold text-xs px-5 py-3 rounded-xl inline-flex items-center gap-2 shadow-sm transition cursor-pointer"
+                    className="bg-purple-600 hover:bg-purple-700 text-white font-extrabold text-xs px-5 py-3 rounded-xl inline-flex items-center gap-2 shadow-sm transition cursor-pointer"
                   >
                     Próxima Etapa: Imagens & Vídeos
                     <ArrowRight className="w-4 h-4" />
@@ -2185,7 +2200,7 @@ function BusinessDashboardContent() {
                 <div className="bg-white rounded-2xl p-5 sm:p-6 shadow-sm border border-slate-100 space-y-5">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 border-b border-slate-100">
                     <div className="flex items-center gap-2">
-                      <ImageIcon className="w-5 h-5 text-[#0A4D9C]" />
+                      <ImageIcon className="w-5 h-5 text-purple-600" />
                       <h2 className="font-extrabold text-slate-900">
                         3. Logo, Foto Vitrine, Banner Capa e Galeria ({gallery.length}/{maxPhotos} fotos)
                       </h2>
@@ -2526,7 +2541,7 @@ function BusinessDashboardContent() {
                     <button
                       type="button"
                       onClick={() => handleGoToStep("finish")}
-                      className="bg-[#0A4D9C] hover:bg-[#062F63] text-white font-extrabold text-xs px-5 py-3 rounded-xl inline-flex items-center gap-2 shadow-sm transition cursor-pointer"
+                      className="bg-purple-600 hover:bg-purple-700 text-white font-extrabold text-xs px-5 py-3 rounded-xl inline-flex items-center gap-2 shadow-sm transition cursor-pointer"
                     >
                       Próxima Etapa: Cupom & Finalizar
                       <ArrowRight className="w-4 h-4" />
@@ -2661,7 +2676,7 @@ function BusinessDashboardContent() {
                   </label>
 
                   {/* CHECKLIST RÁPIDO ANTES DE ENVIAR */}
-                  <div className="rounded-xl bg-blue-50/70 border border-blue-200/80 p-3.5 flex flex-wrap items-center gap-3 text-xs">
+                  <div className="rounded-xl bg-purple-50/70 border border-purple-200/80 p-3.5 flex flex-wrap items-center gap-3 text-xs">
                     <span
                       className={`inline-flex items-center gap-1 font-extrabold ${
                         isStepInfoComplete ? "text-emerald-700" : "text-amber-800"
@@ -2961,7 +2976,7 @@ function BusinessDashboardContent() {
                       setFormStep(item.step);
                       setMissingRequirements([]);
                     }}
-                    className="text-[11px] font-black text-[#0A4D9C] underline shrink-0 cursor-pointer"
+                    className="text-[11px] font-black text-purple-700 underline shrink-0 cursor-pointer"
                   >
                     Preencher →
                   </button>
@@ -2975,7 +2990,7 @@ function BusinessDashboardContent() {
                 setFormStep(missingRequirements[0].step);
                 setMissingRequirements([]);
               }}
-              className="w-full bg-[#0A4D9C] hover:bg-[#062F63] text-white font-extrabold text-xs sm:text-sm py-3.5 px-5 rounded-2xl shadow-md transition cursor-pointer"
+              className="w-full bg-purple-600 hover:bg-purple-700 text-white font-extrabold text-xs sm:text-sm py-3.5 px-5 rounded-2xl shadow-md transition cursor-pointer"
             >
               Completar Agora
             </button>
