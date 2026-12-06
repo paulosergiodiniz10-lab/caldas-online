@@ -2,8 +2,11 @@
 
 import { useState, useEffect } from "react";
 import Link from "next/link";
+import { initializeApp, getApps, deleteApp } from "firebase/app";
 import {
+  getAuth,
   signInWithEmailAndPassword,
+  createUserWithEmailAndPassword,
   onAuthStateChanged,
   signOut,
   User,
@@ -25,6 +28,7 @@ import {
   DEFAULT_UTILITIES,
   DEFAULT_PLANS,
   DEFAULT_SITE_SETTINGS,
+  DEFAULT_BUSINESS_HOURS,
 } from "@/lib/constants";
 import {
   Business,
@@ -77,6 +81,8 @@ import {
   FolderKanban,
   Compass,
   Globe,
+  UserPlus,
+  KeyRound,
 } from "lucide-react";
 
 const MASTER_EMAIL = "caldasonline10@gmail.com";
@@ -86,6 +92,20 @@ function hasExperienceCategorySelected(biz: Business): boolean {
     .filter(Boolean)
     .map((c) => c.toLowerCase().trim());
   return allCats.includes("experiencias") || allCats.includes("experiencia");
+}
+
+function createSlug(text: string) {
+  return text
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/(^-|-$)+/g, "");
+}
+
+function generateInitialPassword(): string {
+  const digits = Math.floor(1000 + Math.random() * 9000);
+  return `Caldas@${digits}`;
 }
 
 type ExtendedBusiness = Business & {
@@ -102,6 +122,15 @@ type ExtendedBanner = PromoBanner & {
 type ExtendedPlanDoc = PlanDoc & {
   priceDisplay?: string;
 };
+
+interface CreatedAccountResult {
+  businessId: string;
+  businessName: string;
+  email: string;
+  password: string;
+  whatsapp: string;
+  planName: string;
+}
 
 function formatPlanPrice(plan: ExtendedPlanDoc): string {
   if (!plan.price || plan.price <= 0) return "Grátis";
@@ -158,6 +187,20 @@ export default function MasterAdminPage() {
   >("all");
   const [updatingId, setUpdatingId] = useState<string | null>(null);
   const [copiedPhoneBizId, setCopiedPhoneBizId] = useState<string | null>(null);
+
+  // Modal: Cadastrar Nova Empresa & Gerar Login/Senha (Suporte Master)
+  const [showCreateBizModal, setShowCreateBizModal] = useState(false);
+  const [newBizName, setNewBizName] = useState("");
+  const [newBizEmail, setNewBizEmail] = useState("");
+  const [newBizPassword, setNewBizPassword] = useState("");
+  const [newBizWhatsapp, setNewBizWhatsapp] = useState("");
+  const [newBizCategory, setNewBizCategory] = useState("");
+  const [newBizPlanId, setNewBizPlanId] = useState("gratis");
+  const [creatingBizAccount, setCreatingBizAccount] = useState(false);
+  const [createBizError, setCreateBizError] = useState("");
+  const [createdAccountResult, setCreatedAccountResult] =
+    useState<CreatedAccountResult | null>(null);
+  const [copiedCredentials, setCopiedCredentials] = useState(false);
 
   // Planos
   const [plans, setPlans] = useState<ExtendedPlanDoc[]>(DEFAULT_PLANS);
@@ -343,6 +386,166 @@ export default function MasterAdminPage() {
       setAuthError("E-mail ou senha inválidos.");
     } finally {
       setSubmittingAuth(false);
+    }
+  };
+
+  // ABRIR MODAL DE CRIAÇÃO DE EMPRESA + LOGIN/SENHA PARA O LOJISTA
+  const handleOpenCreateBizModal = () => {
+    setNewBizName("");
+    setNewBizEmail("");
+    setNewBizPassword(generateInitialPassword());
+    setNewBizWhatsapp("");
+    setNewBizCategory(categories[0]?.slug || categories[0]?.id || "");
+    setNewBizPlanId("gratis");
+    setCreateBizError("");
+    setCreatedAccountResult(null);
+    setCopiedCredentials(false);
+    setShowCreateBizModal(true);
+  };
+
+  // CRIA CONTA NO FIREBASE AUTH SECUNDÁRIO (SEM DESLOGAR O MASTER) + DOCUMENTO DA EMPRESA
+  const handleCreateBusinessWithAccount = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setCreateBizError("");
+
+    const cleanName = newBizName.trim();
+    const cleanEmail = newBizEmail.trim().toLowerCase();
+    const cleanPass = newBizPassword.trim();
+    const cleanWa = newBizWhatsapp.replace(/\D/g, "");
+
+    if (!cleanName || !cleanEmail || cleanPass.length < 6) {
+      setCreateBizError(
+        "Preencha o nome da empresa, um e-mail válido e uma senha com pelo menos 6 caracteres."
+      );
+      return;
+    }
+
+    setCreatingBizAccount(true);
+    let secondaryApp: ReturnType<typeof initializeApp> | null = null;
+
+    try {
+      const secondaryAppName = `master-provision-${Date.now()}`;
+      const existing = getApps().find((a) => a.name === secondaryAppName);
+      secondaryApp = existing || initializeApp(auth.app.options, secondaryAppName);
+      const secondaryAuth = getAuth(secondaryApp);
+
+      const userCred = await createUserWithEmailAndPassword(
+        secondaryAuth,
+        cleanEmail,
+        cleanPass
+      );
+      const createdUid = userCred.user.uid;
+      await signOut(secondaryAuth);
+
+      const chosenPlan =
+        plans.find((p) => p.id === newBizPlanId) ||
+        plans.find((p) => p.id === "gratis") ||
+        DEFAULT_PLANS[0];
+
+      const isFreePlan =
+        chosenPlan.id === "gratis" ||
+        chosenPlan.id === "free" ||
+        (chosenPlan.price ?? 0) <= 0;
+
+      const freeDefaultPhotos =
+        plans.find((p) => p.id === "gratis")?.maxPhotos ?? 5;
+
+      const slug = `${createSlug(cleanName)}-${createdUid.slice(0, 5)}`;
+      const selectedCat = newBizCategory.trim();
+
+      const newBusinessDoc: ExtendedBusiness = {
+        id: slug,
+        ownerId: createdUid,
+        name: cleanName,
+        slug,
+        category: selectedCat,
+        categories: selectedCat ? [selectedCat] : [],
+        subcategory: "",
+        description: "",
+        neighborhood: "",
+        address: "",
+        whatsapp: cleanWa,
+        logoUrl: "",
+        showcaseUrl: "",
+        coverUrl: "",
+        gallery: [],
+        businessHours: DEFAULT_BUSINESS_HOURS,
+        planId: chosenPlan.id,
+        planName: chosenPlan.name,
+        maxCategories: Math.max(1, Number(chosenPlan.maxCategories) || 1),
+        maxPhotos: chosenPlan.maxPhotos ?? freeDefaultPhotos,
+        maxVideos: chosenPlan.maxVideos ?? 0,
+        showCouponOnCard: !isFreePlan,
+        allowExternalLinks: !isFreePlan,
+        isFeatured: Boolean(chosenPlan.hasFeaturedHome),
+        isVerified: true,
+        isExperienceApproved: false,
+        isApproved: false,
+        viewsCount: 0,
+        whatsappClicks: 0,
+        createdAt: Date.now(),
+      };
+
+      await setDoc(doc(db, "businesses", slug), newBusinessDoc);
+
+      setBusinesses((prev) => [newBusinessDoc, ...prev]);
+      setCreatedAccountResult({
+        businessId: slug,
+        businessName: cleanName,
+        email: cleanEmail,
+        password: cleanPass,
+        whatsapp: cleanWa,
+        planName: chosenPlan.name,
+      });
+    } catch (err: unknown) {
+      console.error("Erro ao criar conta da empresa:", err);
+      const code = (err as { code?: string })?.code || "";
+      if (code === "auth/email-already-in-use") {
+        setCreateBizError(
+          "Este e-mail já possui cadastro no sistema. Use outro e-mail ou peça para o cliente recuperar a senha."
+        );
+      } else if (code === "auth/invalid-email") {
+        setCreateBizError("O formato do e-mail informado é inválido.");
+      } else {
+        setCreateBizError(
+          err instanceof Error
+            ? err.message
+            : "Não foi possível gerar o acesso agora."
+        );
+      }
+    } finally {
+      if (secondaryApp) {
+        deleteApp(secondaryApp).catch(() => {});
+      }
+      setCreatingBizAccount(false);
+    }
+  };
+
+  const buildCredentialsShareText = (acc: CreatedAccountResult) => {
+    const origin =
+      typeof window !== "undefined"
+        ? window.location.origin
+        : "https://caldasnovasonline.com.br";
+    return `Olá, equipe da *${acc.businessName}*! 🎉
+
+Criamos o acesso de vocês no guia *Caldas Novas Online* (Plano *${acc.planName}*):
+
+🔗 *Painel da Empresa:* ${origin}/painel-empresa
+📧 *Login (E-mail):* ${acc.email}
+🔑 *Senha Provisória:* ${acc.password}
+
+Você pode acessar para completar seus dados, fotos e horários (e se quiser trocar a senha depois, basta clicar em *"Esqueci a senha?"* na tela de login).`;
+  };
+
+  const handleCopyCreatedCredentials = async () => {
+    if (!createdAccountResult) return;
+    const text = buildCredentialsShareText(createdAccountResult);
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedCredentials(true);
+      setTimeout(() => setCopiedCredentials(false), 3000);
+    } catch {
+      alert(text);
     }
   };
 
@@ -1524,7 +1727,7 @@ export default function MasterAdminPage() {
         {/* ABA 1: EMPRESAS & MODERAÇÃO */}
         {activeTab === "businesses" && (
           <div className="space-y-4">
-            <div className="bg-white rounded-2xl p-4 shadow-sm border border-slate-100 flex flex-col md:flex-row gap-3 justify-between">
+            <div className="bg-white rounded-2xl p-4 shadow-sm border border-slate-100 flex flex-col lg:flex-row gap-3 justify-between">
               <div className="relative flex-1">
                 <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                 <input
@@ -1536,7 +1739,16 @@ export default function MasterAdminPage() {
                 />
               </div>
 
-              <div className="flex flex-wrap gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleOpenCreateBizModal}
+                  className="bg-purple-600 hover:bg-purple-700 text-white px-4 py-2.5 rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5 shadow-sm transition cursor-pointer"
+                >
+                  <UserPlus className="w-4 h-4" />
+                  + Cadastrar Empresa & Gerar Login
+                </button>
+
                 <button
                   type="button"
                   onClick={() => setStatusFilter("all")}
@@ -1820,7 +2032,12 @@ export default function MasterAdminPage() {
                             </h3>
                             <p className="text-xs text-slate-500">
                               Categorias:{" "}
-                              <strong>{allBizCategories.join(", ")}</strong> • Bairro:{" "}
+                              <strong>
+                                {allBizCategories.length > 0
+                                  ? allBizCategories.join(", ")
+                                  : "Não definida"}
+                              </strong>{" "}
+                              • Bairro:{" "}
                               <strong>{biz.neighborhood || "Não informado"}</strong>
                             </p>
                             <p className="text-xs text-slate-500">
@@ -3108,6 +3325,277 @@ export default function MasterAdminPage() {
           </form>
         )}
       </main>
+
+      {/* MODAL: CADASTRAR EMPRESA & GERAR LOGIN/SENHA PARA O LOJISTA */}
+      {showCreateBizModal && (
+        <div
+          onClick={() => setShowCreateBizModal(false)}
+          className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl border border-slate-100 space-y-4 my-auto"
+          >
+            <div className="flex items-center justify-between pb-2 border-b border-slate-100">
+              <div className="flex items-center gap-2.5">
+                <div className="w-10 h-10 rounded-xl bg-purple-100 text-purple-700 flex items-center justify-center">
+                  <UserPlus className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-lg font-black text-slate-900">
+                    Cadastrar Empresa & Gerar Acesso
+                  </h3>
+                  <p className="text-xs text-slate-500">
+                    Cria o login do lojista sem sair da sua conta Master
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowCreateBizModal(false)}
+                className="p-1.5 rounded-full text-slate-400 hover:text-slate-700"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {createdAccountResult ? (
+              <div className="space-y-4">
+                <div className="rounded-2xl bg-emerald-50 border border-emerald-200 p-4 text-center space-y-1">
+                  <CheckCircle2 className="w-9 h-9 text-emerald-600 mx-auto" />
+                  <h4 className="text-base font-black text-emerald-950">
+                    Empresa e Login Criados com Sucesso!
+                  </h4>
+                  <p className="text-xs text-emerald-800">
+                    Agora você já pode montar a página da{" "}
+                    <strong>{createdAccountResult.businessName}</strong> e enviar o acesso no WhatsApp.
+                  </p>
+                </div>
+
+                <div className="rounded-2xl bg-slate-50 border border-slate-200 p-4 space-y-2 text-xs">
+                  <p>
+                    <span className="text-slate-500 font-semibold">Empresa:</span>{" "}
+                    <strong className="text-slate-900">
+                      {createdAccountResult.businessName}
+                    </strong>
+                  </p>
+                  <p>
+                    <span className="text-slate-500 font-semibold">Plano:</span>{" "}
+                    <strong className="text-indigo-800">
+                      {createdAccountResult.planName}
+                    </strong>
+                  </p>
+                  <p>
+                    <span className="text-slate-500 font-semibold">Login (E-mail):</span>{" "}
+                    <strong className="text-slate-900 select-all">
+                      {createdAccountResult.email}
+                    </strong>
+                  </p>
+                  <p>
+                    <span className="text-slate-500 font-semibold">Senha Provisória:</span>{" "}
+                    <strong className="text-purple-700 font-mono text-sm select-all">
+                      {createdAccountResult.password}
+                    </strong>
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <Link
+                    href={`/painel-empresa?adminEdit=${createdAccountResult.businessId}`}
+                    target="_blank"
+                    className="bg-slate-900 hover:bg-slate-800 text-[#FFB800] font-extrabold text-xs py-3 px-4 rounded-xl inline-flex items-center justify-center gap-1.5 transition"
+                  >
+                    <Edit3 className="w-4 h-4" />
+                    1. Montar Página / Fotos
+                  </Link>
+
+                  <button
+                    type="button"
+                    onClick={handleCopyCreatedCredentials}
+                    className="bg-slate-100 hover:bg-slate-200 text-slate-900 font-extrabold text-xs py-3 px-4 rounded-xl inline-flex items-center justify-center gap-1.5 transition cursor-pointer"
+                  >
+                    {copiedCredentials ? (
+                      <>
+                        <Check className="w-4 h-4 text-emerald-600" />
+                        <span className="text-emerald-700">Acesso Copiado!</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-4 h-4" />
+                        <span>Copiar Login e Senha</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+
+                {createdAccountResult.whatsapp && (
+                  <a
+                    href={`https://wa.me/${
+                      createdAccountResult.whatsapp.startsWith("55")
+                        ? createdAccountResult.whatsapp
+                        : `55${createdAccountResult.whatsapp}`
+                    }?text=${encodeURIComponent(
+                      buildCredentialsShareText(createdAccountResult)
+                    )}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="w-full bg-[#1DB954] hover:bg-[#18a349] text-white font-extrabold text-xs sm:text-sm py-3.5 px-5 rounded-2xl shadow-md inline-flex items-center justify-center gap-2 transition"
+                  >
+                    <MessageCircle className="w-5 h-5 fill-white" />
+                    2. Enviar Acesso no WhatsApp do Cliente
+                  </a>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => setShowCreateBizModal(false)}
+                  className="w-full bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs py-2.5 rounded-xl cursor-pointer"
+                >
+                  Fechar
+                </button>
+              </div>
+            ) : (
+              <form onSubmit={handleCreateBusinessWithAccount} className="space-y-3.5">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    Nome da Empresa *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={newBizName}
+                    onChange={(e) => setNewBizName(e.target.value)}
+                    placeholder="Ex: Pizzaria Sabor das Águas"
+                    className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm"
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">
+                      E-mail de Login do Lojista *
+                    </label>
+                    <input
+                      type="email"
+                      required
+                      value={newBizEmail}
+                      onChange={(e) => setNewBizEmail(e.target.value)}
+                      placeholder="contato@empresa.com.br"
+                      className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm"
+                    />
+                  </div>
+
+                  <div>
+                    <div className="flex items-center justify-between mb-1">
+                      <label className="block text-xs font-bold text-slate-700">
+                        Senha Provisória *
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => setNewBizPassword(generateInitialPassword())}
+                        className="text-[11px] font-bold text-purple-700 hover:underline inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        <KeyRound className="w-3 h-3" /> Gerar nova
+                      </button>
+                    </div>
+                    <input
+                      type="text"
+                      required
+                      minLength={6}
+                      value={newBizPassword}
+                      onChange={(e) => setNewBizPassword(e.target.value)}
+                      className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm font-mono font-bold text-purple-800"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">
+                      WhatsApp (DDD + número)
+                    </label>
+                    <input
+                      type="tel"
+                      inputMode="numeric"
+                      value={newBizWhatsapp}
+                      onChange={(e) =>
+                        setNewBizWhatsapp(e.target.value.replace(/\D/g, ""))
+                      }
+                      placeholder="64999999999"
+                      className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">
+                      Categoria Principal
+                    </label>
+                    <select
+                      value={newBizCategory}
+                      onChange={(e) => setNewBizCategory(e.target.value)}
+                      className="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm bg-white"
+                    >
+                      <option value="">Escolher depois</option>
+                      {categories.map((cat) => (
+                        <option key={cat.id} value={cat.slug || cat.id}>
+                          {cat.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">
+                      Plano Inicial
+                    </label>
+                    <select
+                      value={newBizPlanId}
+                      onChange={(e) => setNewBizPlanId(e.target.value)}
+                      className="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm bg-white font-bold"
+                    >
+                      {plans.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                {createBizError && (
+                  <p className="text-xs font-semibold text-red-600 bg-red-50 p-3 rounded-xl">
+                    {createBizError}
+                  </p>
+                )}
+
+                <div className="pt-2 border-t border-slate-100 flex items-center justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowCreateBizModal(false)}
+                    className="px-4 py-2.5 rounded-xl text-xs font-bold bg-slate-100 text-slate-700"
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={creatingBizAccount}
+                    className="px-5 py-2.5 rounded-xl text-xs font-extrabold bg-purple-600 hover:bg-purple-700 text-white inline-flex items-center gap-1.5 shadow-sm cursor-pointer"
+                  >
+                    {creatingBizAccount ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : (
+                      <UserPlus className="w-4 h-4" />
+                    )}
+                    {creatingBizAccount
+                      ? "Criando Conta..."
+                      : "Criar Empresa e Gerar Senha"}
+                  </button>
+                </div>
+              </form>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* MODAL DE EDIÇÃO DO BANNER PATROCINADO */}
       {editingBanner && (
