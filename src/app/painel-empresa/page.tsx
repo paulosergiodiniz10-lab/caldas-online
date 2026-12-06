@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, Suspense } from "react";
+import { useState, useEffect, useRef, Suspense } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import {
@@ -158,6 +158,7 @@ function BusinessDashboardContent() {
   // Aba principal (Editar Página vs Planos & Visibilidade) e Etapa interna da Ficha
   const [panelTab, setPanelTab] = useState<"edit" | "plans">("edit");
   const [formStep, setFormStep] = useState<FormStepTab>("info");
+  const categorySelectRef = useRef<HTMLSelectElement | null>(null);
 
   const [categories, setCategories] = useState<CategoryDoc[]>(DEFAULT_CATEGORIES);
   const [plans, setPlans] = useState<ExtendedPlanDoc[]>(DEFAULT_PLANS);
@@ -190,15 +191,17 @@ function BusinessDashboardContent() {
   const [showExperienceModal, setShowExperienceModal] = useState(false);
   const [showSavedSuccessModal, setShowSavedSuccessModal] = useState(false);
   const [showCouponUpgradeModal, setShowCouponUpgradeModal] = useState(false);
+  const [showCategoryRequiredModal, setShowCategoryRequiredModal] = useState(false);
+  const [highlightCategoryError, setHighlightCategoryError] = useState(false);
 
   // Alerta de campos/imagens obrigatórios ausentes ao tentar salvar
   const [missingRequirements, setMissingRequirements] = useState<
     { label: string; step: FormStepTab }[]
   >([]);
 
-  // Campos da Empresa / Anúncio ativo
+  // Campos da Empresa / Anúncio ativo (nasce vazio para obrigar escolha da categoria)
   const [name, setName] = useState("");
-  const [category, setCategory] = useState("onde-comer");
+  const [category, setCategory] = useState("");
   const [extraCategories, setExtraCategories] = useState<string[]>([]);
   const [isEditingExtraCategories, setIsEditingExtraCategories] = useState(false);
   const [hasUnsavedCategoryChanges, setHasUnsavedCategoryChanges] = useState(false);
@@ -299,7 +302,7 @@ function BusinessDashboardContent() {
     setBusinessOwnerId(data.ownerId || "");
     setName(data.name || "");
 
-    const primaryCat = data.category || "onde-comer";
+    const primaryCat = (data.category || "").trim();
     const allowedCats = Math.max(1, data.maxCategories ?? 1);
     const savedExtras = Array.isArray(data.categories)
       ? Array.from(new Set(data.categories.filter((c) => c && c !== primaryCat)))
@@ -307,6 +310,7 @@ function BusinessDashboardContent() {
     const clippedExtras = savedExtras.slice(0, Math.max(0, allowedCats - 1));
 
     setCategory(primaryCat);
+    setHighlightCategoryError(false);
     setMaxCategories(allowedCats);
     setExtraCategories(clippedExtras);
     setIsEditingExtraCategories(clippedExtras.length === 0);
@@ -374,14 +378,14 @@ function BusinessDashboardContent() {
   }
 
   function handleStartNewAd() {
-    const defaultCat = categories[0]?.slug || categories[0]?.id || "onde-comer";
     setIsCreatingNewAd(true);
     setPanelTab("edit");
     setFormStep("info");
     setBusinessId(null);
     setBusinessOwnerId(user?.uid || "");
     setName("");
-    setCategory(defaultCat);
+    setCategory("");
+    setHighlightCategoryError(false);
     setExtraCategories([]);
     setIsEditingExtraCategories(true);
     setHasUnsavedCategoryChanges(false);
@@ -564,10 +568,13 @@ function BusinessDashboardContent() {
 
   const handlePrimaryCategoryChange = (newPrimarySlug: string) => {
     setCategory(newPrimarySlug);
+    if (newPrimarySlug) {
+      setHighlightCategoryError(false);
+    }
     setExtraCategories((prev) => prev.filter((c) => c !== newPrimarySlug));
     setHasUnsavedCategoryChanges(true);
 
-    if (isExperienceSlug(newPrimarySlug) && !isExperienceApproved) {
+    if (newPrimarySlug && isExperienceSlug(newPrimarySlug) && !isExperienceApproved) {
       setShowExperienceModal(true);
     }
   };
@@ -685,7 +692,6 @@ function BusinessDashboardContent() {
           setSubmittingAuth(false);
           return;
         }
-        const defaultCat = categories[0]?.slug || categories[0]?.id || "onde-comer";
         const cred = await createUserWithEmailAndPassword(auth, email, password);
         const slug = `${createSlug(registerCompanyName)}-${cred.user.uid.slice(0, 5)}`;
         const initialPayload: ExtendedBusinessDoc = {
@@ -693,8 +699,8 @@ function BusinessDashboardContent() {
           ownerId: cred.user.uid,
           name: registerCompanyName.trim(),
           slug,
-          category: defaultCat,
-          categories: [defaultCat],
+          category: "",
+          categories: [],
           subcategory: "",
           description: "",
           cep: "",
@@ -807,6 +813,12 @@ function BusinessDashboardContent() {
     if (!name.trim()) {
       missing.push({ label: "Nome da Empresa", step: "info" });
     }
+    if (!category.trim()) {
+      missing.push({
+        label: "Segmento / Categoria Principal (obrigatório)",
+        step: "info",
+      });
+    }
     if (!whatsapp.trim() || whatsapp.replace(/\D/g, "").length < 10) {
       missing.push({
         label: "WhatsApp com DDD (10 ou 11 dígitos)",
@@ -856,6 +868,13 @@ function BusinessDashboardContent() {
   const handleSaveBusiness = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!user) return;
+
+    if (!category.trim()) {
+      setFormStep("info");
+      setHighlightCategoryError(true);
+      setShowCategoryRequiredModal(true);
+      return;
+    }
 
     if (!isMasterUser) {
       const missing = collectMissingItems();
@@ -1206,6 +1225,7 @@ function BusinessDashboardContent() {
   // Indicadores de completude por etapa da ficha
   const isStepInfoComplete = Boolean(
     name.trim() &&
+      category.trim() &&
       whatsapp.replace(/\D/g, "").length >= 10 &&
       neighborhood.trim() &&
       address.trim() &&
@@ -1227,7 +1247,7 @@ function BusinessDashboardContent() {
       id: "info",
       num: "1",
       title: "Dados & Endereço",
-      subtitle: "Nome, Zap, local e descrição",
+      subtitle: "Nome, categoria, Zap e local",
       done: isStepInfoComplete,
     },
     {
@@ -1253,7 +1273,15 @@ function BusinessDashboardContent() {
     },
   ];
 
+  // Bloqueia troca de etapa caso não tenha escolhido a categoria principal obrigatória
   const handleGoToStep = (nextStep: FormStepTab) => {
+    if (nextStep !== "info" && !category.trim()) {
+      setFormStep("info");
+      setHighlightCategoryError(true);
+      setShowCategoryRequiredModal(true);
+      return;
+    }
+
     setFormStep(nextStep);
     if (typeof window !== "undefined") {
       window.scrollTo({ top: 220, behavior: "smooth" });
@@ -1538,7 +1566,7 @@ function BusinessDashboardContent() {
                     <button
                       key={st.id}
                       type="button"
-                      onClick={() => setFormStep(st.id)}
+                      onClick={() => handleGoToStep(st.id)}
                       className={`p-3 rounded-xl border text-left transition cursor-pointer flex items-start gap-2.5 ${
                         isActive
                           ? "bg-purple-600 text-white border-purple-600 shadow-sm"
@@ -1603,19 +1631,35 @@ function BusinessDashboardContent() {
 
                   <div>
                     <label className="block text-xs font-bold text-slate-700 mb-1">
-                      Segmento / Categoria Principal *
+                      Segmento / Categoria Principal *{" "}
+                      {!category.trim() && (
+                        <span className="text-amber-600 font-extrabold">
+                          (Obrigatório)
+                        </span>
+                      )}
                     </label>
                     <select
+                      ref={categorySelectRef}
                       value={category}
                       onChange={(e) => handlePrimaryCategoryChange(e.target.value)}
-                      className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm bg-white"
+                      className={`w-full rounded-xl px-3.5 py-2.5 text-sm bg-white transition ${
+                        highlightCategoryError || !category.trim()
+                          ? "border-2 border-amber-500 bg-amber-50/40 font-bold text-slate-900 ring-2 ring-amber-200/70"
+                          : "border border-slate-300 font-semibold text-slate-900"
+                      }`}
                     >
+                      <option value="">👇 Escolha sua categoria...</option>
                       {categories.map((cat) => (
                         <option key={cat.id} value={cat.slug || cat.id}>
                           {cat.name}
                         </option>
                       ))}
                     </select>
+                    {!category.trim() && (
+                      <p className="text-[11px] font-bold text-amber-700 mt-1">
+                        Selecione o segmento principal da sua empresa para liberar as próximas etapas.
+                      </p>
+                    )}
                   </div>
 
                   {/* AVISO EXCLUSIVO ROTA ALÉM DAS ÁGUAS (QUANDO EXPERIÊNCIAS ESTÁ PENDENTE) */}
@@ -1651,7 +1695,9 @@ function BusinessDashboardContent() {
                       <div className="space-y-0.5">
                         <p className="text-xs font-extrabold text-slate-900 flex items-center gap-1.5">
                           <FolderKanban className="w-4 h-4 text-purple-600" />
-                          Categorias Ativas no Guia ({1 + extraCategories.length} de {maxCategories} liberadas)
+                          Categorias Ativas no Guia (
+                          {(category.trim() ? 1 : 0) + extraCategories.length} de{" "}
+                          {maxCategories} liberadas)
                         </p>
                         <p className="text-[11px] text-slate-500">
                           {maxExtrasAllowed > 0
@@ -1711,23 +1757,30 @@ function BusinessDashboardContent() {
 
                     {/* RESUMO VISUAL DAS CATEGORIAS MARCADAS */}
                     <div className="flex flex-wrap items-center gap-2 bg-white border border-slate-200/80 rounded-xl p-2.5">
-                      <span
-                        className={`inline-flex items-center gap-1.5 text-white text-xs font-extrabold px-3 py-1.5 rounded-lg ${
-                          isExperienceSlug(category) && !isExperienceApproved
-                            ? "bg-cyan-700"
-                            : "bg-[#0A4D9C]"
-                        }`}
-                      >
-                        {isExperienceSlug(category) && !isExperienceApproved ? (
-                          <Clock className="w-3.5 h-3.5" />
-                        ) : (
-                          <CheckCircle2 className="w-3.5 h-3.5" />
-                        )}
-                        Principal: {getCategoryNameBySlug(category)}
-                        {isExperienceSlug(category) && !isExperienceApproved
-                          ? " (Aguardando Liberação)"
-                          : ""}
-                      </span>
+                      {category.trim() ? (
+                        <span
+                          className={`inline-flex items-center gap-1.5 text-white text-xs font-extrabold px-3 py-1.5 rounded-lg ${
+                            isExperienceSlug(category) && !isExperienceApproved
+                              ? "bg-cyan-700"
+                              : "bg-[#0A4D9C]"
+                          }`}
+                        >
+                          {isExperienceSlug(category) && !isExperienceApproved ? (
+                            <Clock className="w-3.5 h-3.5" />
+                          ) : (
+                            <CheckCircle2 className="w-3.5 h-3.5" />
+                          )}
+                          Principal: {getCategoryNameBySlug(category)}
+                          {isExperienceSlug(category) && !isExperienceApproved
+                            ? " (Aguardando Liberação)"
+                            : ""}
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1.5 bg-amber-100 text-amber-900 border border-amber-300 text-xs font-extrabold px-3 py-1.5 rounded-lg">
+                          <AlertTriangle className="w-3.5 h-3.5 text-amber-700" />
+                          Nenhuma categoria selecionada ainda (obrigatório escolher 1 acima)
+                        </span>
+                      )}
 
                       {extraCategories.map((extraSlug) => {
                         const isExpPending =
@@ -2679,6 +2732,13 @@ function BusinessDashboardContent() {
                   <div className="rounded-xl bg-purple-50/70 border border-purple-200/80 p-3.5 flex flex-wrap items-center gap-3 text-xs">
                     <span
                       className={`inline-flex items-center gap-1 font-extrabold ${
+                        category.trim() ? "text-emerald-700" : "text-amber-800"
+                      }`}
+                    >
+                      {category.trim() ? "✅" : "⚠️"} Categoria
+                    </span>
+                    <span
+                      className={`inline-flex items-center gap-1 font-extrabold ${
                         isStepInfoComplete ? "text-emerald-700" : "text-amber-800"
                       }`}
                     >
@@ -2933,6 +2993,58 @@ function BusinessDashboardContent() {
           </div>
         )}
       </main>
+
+      {/* POP-UP DE ALERTA: OBRIGATÓRIO ESCOLHER A CATEGORIA ANTES DE AVANÇAR */}
+      {showCategoryRequiredModal && (
+        <div
+          onClick={() => setShowCategoryRequiredModal(false)}
+          className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white rounded-3xl max-w-md w-full p-6 sm:p-7 shadow-2xl border border-slate-100 relative space-y-4 text-center"
+          >
+            <button
+              type="button"
+              onClick={() => setShowCategoryRequiredModal(false)}
+              aria-label="Fechar"
+              className="absolute top-4 right-4 text-slate-400 hover:text-slate-700 p-1.5 rounded-full cursor-pointer"
+            >
+              <X className="w-5 h-5" />
+            </button>
+
+            <div className="w-14 h-14 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center mx-auto">
+              <FolderKanban className="w-8 h-8" />
+            </div>
+
+            <h3 className="text-xl font-black text-slate-900">
+              Escolha sua Categoria Principal
+            </h3>
+
+            <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+              Antes de passar para a próxima etapa, selecione em qual{" "}
+              <strong className="text-slate-950">Segmento / Categoria</strong> a sua empresa atua (ex: <em>Onde Comer, Saúde & Bem-estar, Casa & Reforma...</em>). Sem essa escolha (mínimo <strong>1 categoria</strong>) o cadastro não avança.
+            </p>
+
+            <button
+              type="button"
+              onClick={() => {
+                setShowCategoryRequiredModal(false);
+                setTimeout(() => {
+                  categorySelectRef.current?.scrollIntoView({
+                    behavior: "smooth",
+                    block: "center",
+                  });
+                  categorySelectRef.current?.focus();
+                }, 80);
+              }}
+              className="w-full bg-purple-600 hover:bg-purple-700 text-white font-extrabold text-xs sm:text-sm py-3.5 px-5 rounded-2xl shadow-md transition cursor-pointer"
+            >
+              Selecionar Categoria Agora
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* MODAL DE ALERTA: CAMPOS E IMAGENS OBRIGATÓRIOS PARA LIBERAÇÃO */}
       {missingRequirements.length > 0 && (
