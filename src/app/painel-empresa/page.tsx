@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef, Suspense } from "react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
@@ -139,6 +139,7 @@ function formatPlanPrice(plan: ExtendedPlanDoc): string {
 }
 
 function BusinessDashboardContent() {
+  const router = useRouter();
   const searchParams = useSearchParams();
   const adminEditId = (searchParams.get("adminEdit") || "").trim();
 
@@ -172,6 +173,10 @@ function BusinessDashboardContent() {
   const [businessOwnerId, setBusinessOwnerId] = useState<string>("");
   const [saving, setSaving] = useState(false);
   const [loadingCep, setLoadingCep] = useState(false);
+  const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
+  const [pendingExitAction, setPendingExitAction] = useState<
+    (() => void) | null
+  >(null);
 
   // Status de aprovação, Plano e Pop-ups
   const [isApproved, setIsApproved] = useState(false);
@@ -294,6 +299,27 @@ function BusinessDashboardContent() {
   const canShowExternalLinks =
     typeof allowExternalLinks === "boolean" ? allowExternalLinks : hasPaidTier;
 
+  // Bloqueia fechamento de aba/janela no navegador se houver alterações não salvas
+  useEffect(() => {
+    if (!hasUnsavedChanges) return;
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue =
+        "Você fez alterações que ainda não foram salvas. Precisa salvar as alterações antes de sair.";
+      return e.returnValue;
+    };
+    window.addEventListener("beforeunload", handleBeforeUnload);
+    return () => window.removeEventListener("beforeunload", handleBeforeUnload);
+  }, [hasUnsavedChanges]);
+
+  const runGuardedExit = (action: () => void) => {
+    if (hasUnsavedChanges) {
+      setPendingExitAction(() => action);
+      return;
+    }
+    action();
+  };
+
   function applyBusinessToForm(data: ExtendedBusinessDoc) {
     setIsCreatingNewAd(false);
     setBusinessId(data.id);
@@ -373,6 +399,7 @@ function BusinessDashboardContent() {
     setCouponTitle(data.coupon?.title || "");
     setCouponCode(data.coupon?.code || "");
     setCouponRules(data.coupon?.rules || "");
+    setHasUnsavedChanges(false);
   }
 
   function handleStartNewAd() {
@@ -423,6 +450,7 @@ function BusinessDashboardContent() {
     setCouponTitle("");
     setCouponCode("");
     setCouponRules("");
+    setHasUnsavedChanges(false);
   }
 
   useEffect(() => {
@@ -565,6 +593,7 @@ function BusinessDashboardContent() {
   }
 
   const handlePrimaryCategoryChange = (newPrimarySlug: string) => {
+    setHasUnsavedChanges(true);
     setCategory(newPrimarySlug);
     if (newPrimarySlug) {
       setHighlightCategoryError(false);
@@ -582,6 +611,7 @@ function BusinessDashboardContent() {
     if (maxExtrasAllowed <= 0) return;
 
     if (extraCategories.includes(catSlug)) {
+      setHasUnsavedChanges(true);
       setHasUnsavedCategoryChanges(true);
       setExtraCategories((prev) => prev.filter((c) => c !== catSlug));
       return;
@@ -596,6 +626,7 @@ function BusinessDashboardContent() {
       return;
     }
 
+    setHasUnsavedChanges(true);
     setHasUnsavedCategoryChanges(true);
     setExtraCategories((prev) => [...prev, catSlug]);
 
@@ -609,6 +640,7 @@ function BusinessDashboardContent() {
       setShowCouponUpgradeModal(true);
       return;
     }
+    setHasUnsavedChanges(true);
     setCouponActive(checked);
   };
 
@@ -620,6 +652,7 @@ function BusinessDashboardContent() {
   };
 
   const handleCepChange = async (rawValue: string) => {
+    setHasUnsavedChanges(true);
     const formatted = formatCep(rawValue);
     setCep(formatted);
 
@@ -648,6 +681,7 @@ function BusinessDashboardContent() {
     field: "open" | "start" | "end",
     value: boolean | string
   ) => {
+    setHasUnsavedChanges(true);
     setBusinessHours((prev) => ({
       ...prev,
       days: {
@@ -661,6 +695,7 @@ function BusinessDashboardContent() {
   };
 
   const handleCopyMondayToWeekdays = () => {
+    setHasUnsavedChanges(true);
     const monday = businessHours.days.seg;
     setBusinessHours((prev) => ({
       ...prev,
@@ -754,7 +789,6 @@ function BusinessDashboardContent() {
     }
   };
 
-  // PERSISTE IMAGEM IMEDIATAMENTE NO FIRESTORE QUANDO A EMPRESA JÁ EXISTE
   const persistImageImmediatelyIfExisting = async (
     field: "logoUrl" | "showcaseUrl" | "coverUrl" | "gallery",
     value: string | string[]
@@ -769,6 +803,7 @@ function BusinessDashboardContent() {
           item.id === businessId ? { ...item, [field]: value } : item
         )
       );
+      setHasUnsavedChanges(false);
     } catch (err) {
       console.error("Erro ao gravar imagem automaticamente:", err);
     }
@@ -780,6 +815,7 @@ function BusinessDashboardContent() {
   ) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    setHasUnsavedChanges(true);
     if (target === "logo") setUploadingLogo(true);
     else if (target === "showcase") setUploadingShowcase(true);
     else setUploadingCover(true);
@@ -816,6 +852,7 @@ function BusinessDashboardContent() {
       return;
     }
 
+    setHasUnsavedChanges(true);
     setUploadingGallery(true);
     try {
       const url = await compressAndUploadImage(file);
@@ -831,6 +868,7 @@ function BusinessDashboardContent() {
   };
 
   const handleRemoveGalleryPhoto = async (idx: number) => {
+    setHasUnsavedChanges(true);
     const nextGallery = gallery.filter((_, i) => i !== idx);
     setGallery(nextGallery);
     await persistImageImmediatelyIfExisting("gallery", nextGallery);
@@ -894,7 +932,7 @@ function BusinessDashboardContent() {
     return missing;
   };
 
-  const executeSaveBusiness = async () => {
+  const executeSaveBusiness = async (afterSaveAction?: () => void) => {
     if (!user) return;
 
     const allVideoInputs = [
@@ -1008,6 +1046,7 @@ function BusinessDashboardContent() {
         setIsApproved(false);
       }
 
+      setHasUnsavedChanges(false);
       setHasUnsavedCategoryChanges(false);
       setIsEditingExtraCategories(false);
 
@@ -1017,6 +1056,11 @@ function BusinessDashboardContent() {
         } else {
           await loadUserBusinesses(user.uid, savedDocId);
         }
+      }
+
+      if (afterSaveAction) {
+        afterSaveAction();
+        return;
       }
 
       if (isMasterUser) {
@@ -1234,6 +1278,12 @@ function BusinessDashboardContent() {
 
   const cleanMasterPhone = (settings.masterWhatsApp || "5564993049090").replace(/\D/g, "");
 
+  const mediaHelpWaUrl = `https://wa.me/${cleanMasterPhone}?text=${encodeURIComponent(
+    `Olá! Preciso de ajuda para criar ou cadastrar as imagens e vídeos da empresa *${
+      name || "minha empresa"
+    }* no guia *Caldas Novas Online*.`
+  )}`;
+
   const fastTrackApprovalWaUrl = `https://wa.me/${cleanMasterPhone}?text=${encodeURIComponent(
     `Olá! A empresa "${name || "Nova Empresa"}" acabou de se cadastrar no guia Caldas Novas Online e solicita a verificação e liberação da página.`
   )}`;
@@ -1336,16 +1386,22 @@ function BusinessDashboardContent() {
                 <ShieldCheck className="w-3.5 h-3.5" /> Modo Suporte Master
               </span>
               <span className="text-slate-200 font-semibold">
-                Editando cadastro de <strong>{name || businessId}</strong> • Fotos são gravadas na hora e demais dados ao clicar em Salvar.
+                Editando cadastro de <strong>{name || businessId}</strong>
+                {hasUnsavedChanges && (
+                  <span className="ml-2 text-amber-300 font-extrabold">
+                    • Alterações não salvas!
+                  </span>
+                )}
               </span>
             </div>
 
-            <Link
-              href="/master"
-              className="inline-flex items-center gap-1.5 bg-white/15 hover:bg-white/25 text-white font-extrabold text-xs px-3.5 py-2 rounded-xl transition"
+            <button
+              type="button"
+              onClick={() => runGuardedExit(() => router.push("/master"))}
+              className="inline-flex items-center gap-1.5 bg-white/15 hover:bg-white/25 text-white font-extrabold text-xs px-3.5 py-2 rounded-xl transition cursor-pointer"
             >
               <ArrowLeft className="w-3.5 h-3.5" /> Voltar ao Master
-            </Link>
+            </button>
           </div>
         </div>
       )}
@@ -1360,7 +1416,9 @@ function BusinessDashboardContent() {
                 <button
                   key={item.id}
                   type="button"
-                  onClick={() => applyBusinessToForm(item)}
+                  onClick={() =>
+                    runGuardedExit(() => applyBusinessToForm(item))
+                  }
                   className={`px-3.5 py-2 rounded-xl text-xs font-extrabold inline-flex items-center gap-2 transition cursor-pointer ${
                     isSelected
                       ? "bg-[#0A4D9C] text-white shadow-xs"
@@ -1382,7 +1440,7 @@ function BusinessDashboardContent() {
             {!isAdminSupportMode && (
               <button
                 type="button"
-                onClick={handleStartNewAd}
+                onClick={() => runGuardedExit(handleStartNewAd)}
                 className={`px-3.5 py-2 rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5 transition cursor-pointer ${
                   isCreatingNewAd
                     ? "bg-[#FF7A00] text-slate-950 shadow-xs"
@@ -1461,17 +1519,22 @@ function BusinessDashboardContent() {
 
           <div className="flex items-center gap-2 flex-wrap">
             {businessId && (isApproved || isMasterUser) && !isCreatingNewAd && (
-              <Link
-                href={`/empresa/${businessId}`}
-                target="_blank"
-                className="inline-flex items-center gap-1.5 text-xs font-bold bg-blue-50 text-[#0A4D9C] px-3.5 py-2.5 rounded-xl hover:bg-blue-100"
+              <button
+                type="button"
+                onClick={() =>
+                  runGuardedExit(() =>
+                    window.open(`/empresa/${businessId}`, "_blank", "noopener,noreferrer")
+                  )
+                }
+                className="inline-flex items-center gap-1.5 text-xs font-bold bg-blue-50 text-[#0A4D9C] px-3.5 py-2.5 rounded-xl hover:bg-blue-100 cursor-pointer"
               >
                 <ExternalLink className="w-3.5 h-3.5" />{" "}
                 {isApproved ? "Ver Minha Página" : "Vistoriar Página"}
-              </Link>
+              </button>
             )}
             <button
-              onClick={() => signOut(auth)}
+              type="button"
+              onClick={() => runGuardedExit(() => signOut(auth))}
               className="inline-flex items-center gap-1.5 text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 px-3.5 py-2.5 rounded-xl cursor-pointer"
             >
               <LogOut className="w-3.5 h-3.5" /> Sair
@@ -1576,7 +1639,7 @@ function BusinessDashboardContent() {
         {/* ABA 1: FORMULÁRIO DE EDIÇÃO DA EMPRESA DIVIDIDO EM 4 ETAPAS */}
         {panelTab === "edit" && (
           <form onSubmit={handleSaveBusiness} noValidate className="space-y-6">
-            {/* CABEÇALHO + NAVEGAÇÃO POR ETAPAS */}
+            {/* CABEÇALHO + NAVEGAÇÃO POR ETAPAS + BOTÃO SALVAR VERDE DESTACADO */}
             <div className="bg-white rounded-2xl p-4 sm:p-5 shadow-sm border border-purple-200/80 space-y-3.5">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                 <div>
@@ -1585,12 +1648,18 @@ function BusinessDashboardContent() {
                   </h2>
                   <p className="text-xs text-slate-500">
                     Clique nas abas para preencher cada seção ou use{" "}
-                    <strong className="text-purple-700">Próxima Etapa</strong> /{" "}
-                    <strong className="text-[#0A4D9C]">Salvar Alterações</strong>.
+                    <strong className="text-purple-700">Próxima Etapa</strong> e{" "}
+                    <strong className="text-emerald-700">Salvar</strong>.
                   </p>
                 </div>
 
                 <div className="flex items-center gap-2 self-start sm:self-auto">
+                  {hasUnsavedChanges && (
+                    <span className="text-[11px] font-extrabold text-amber-800 bg-amber-100 border border-amber-300 px-2.5 py-1 rounded-full">
+                      Alterações pendentes
+                    </span>
+                  )}
+
                   <span className="text-[11px] font-extrabold text-purple-700 bg-purple-50 border border-purple-200 px-3 py-1 rounded-full">
                     Etapa {formStepsList.find((s) => s.id === formStep)?.num} de 4
                   </span>
@@ -1598,7 +1667,7 @@ function BusinessDashboardContent() {
                   <button
                     type="submit"
                     disabled={saving}
-                    className="bg-[#0A4D9C] hover:bg-[#062F63] text-white font-extrabold text-xs px-4 py-2 rounded-xl inline-flex items-center gap-1.5 shadow-xs transition cursor-pointer"
+                    className="bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs px-4 py-2 rounded-xl inline-flex items-center gap-1.5 shadow-sm transition cursor-pointer"
                   >
                     {saving ? (
                       <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -1674,7 +1743,10 @@ function BusinessDashboardContent() {
                       type="text"
                       required
                       value={name}
-                      onChange={(e) => setName(e.target.value)}
+                      onChange={(e) => {
+                        setHasUnsavedChanges(true);
+                        setName(e.target.value);
+                      }}
                       placeholder="Ex: Pizzaria Sabor das Águas"
                       className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm"
                     />
@@ -1929,7 +2001,10 @@ function BusinessDashboardContent() {
                     <input
                       type="text"
                       value={subcategory}
-                      onChange={(e) => setSubcategory(e.target.value)}
+                      onChange={(e) => {
+                        setHasUnsavedChanges(true);
+                        setSubcategory(e.target.value);
+                      }}
                       placeholder="Ex: Pizzaria e Esfiharia"
                       className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm"
                     />
@@ -1945,7 +2020,10 @@ function BusinessDashboardContent() {
                       required
                       maxLength={11}
                       value={whatsapp}
-                      onChange={(e) => setWhatsapp(e.target.value.replace(/\D/g, ""))}
+                      onChange={(e) => {
+                        setHasUnsavedChanges(true);
+                        setWhatsapp(e.target.value.replace(/\D/g, ""));
+                      }}
                       placeholder="Cel: 64999999999 | Fixo: 6434530000"
                       className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm"
                     />
@@ -1983,7 +2061,10 @@ function BusinessDashboardContent() {
                       type="text"
                       required
                       value={neighborhood}
-                      onChange={(e) => setNeighborhood(e.target.value)}
+                      onChange={(e) => {
+                        setHasUnsavedChanges(true);
+                        setNeighborhood(e.target.value);
+                      }}
                       placeholder="Ex: Centro / Turista I"
                       className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm"
                     />
@@ -1997,7 +2078,10 @@ function BusinessDashboardContent() {
                       type="text"
                       required
                       value={address}
-                      onChange={(e) => setAddress(e.target.value)}
+                      onChange={(e) => {
+                        setHasUnsavedChanges(true);
+                        setAddress(e.target.value);
+                      }}
                       placeholder="Ex: Av. Coronel Bento de Godoy, 120"
                       className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm"
                     />
@@ -2012,7 +2096,10 @@ function BusinessDashboardContent() {
                       <input
                         type="url"
                         value={googleMapsUrl}
-                        onChange={(e) => setGoogleMapsUrl(e.target.value)}
+                        onChange={(e) => {
+                          setHasUnsavedChanges(true);
+                          setGoogleMapsUrl(e.target.value);
+                        }}
                         placeholder="Cole aqui o link do Google Maps (ex: https://maps.app.goo.gl/...)"
                         className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm"
                       />
@@ -2033,7 +2120,10 @@ function BusinessDashboardContent() {
                     <div className="flex items-center gap-2 shrink-0">
                       <button
                         type="button"
-                        onClick={() => setShowAddressOnSite(true)}
+                        onClick={() => {
+                          setHasUnsavedChanges(true);
+                          setShowAddressOnSite(true);
+                        }}
                         className={`px-3 py-2 rounded-xl text-xs font-extrabold transition cursor-pointer ${
                           showAddressOnSite
                             ? "bg-[#0A4D9C] text-white shadow-xs"
@@ -2044,7 +2134,10 @@ function BusinessDashboardContent() {
                       </button>
                       <button
                         type="button"
-                        onClick={() => setShowAddressOnSite(false)}
+                        onClick={() => {
+                          setHasUnsavedChanges(true);
+                          setShowAddressOnSite(false);
+                        }}
                         className={`px-3 py-2 rounded-xl text-xs font-extrabold transition cursor-pointer ${
                           !showAddressOnSite
                             ? "bg-slate-900 text-white shadow-xs"
@@ -2063,7 +2156,10 @@ function BusinessDashboardContent() {
                     <input
                       type="text"
                       value={instagram}
-                      onChange={(e) => setInstagram(e.target.value)}
+                      onChange={(e) => {
+                        setHasUnsavedChanges(true);
+                        setInstagram(e.target.value);
+                      }}
                       placeholder="https://instagram.com/suaempresa"
                       className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm"
                     />
@@ -2076,7 +2172,10 @@ function BusinessDashboardContent() {
                     <input
                       type="text"
                       value={website}
-                      onChange={(e) => setWebsite(e.target.value)}
+                      onChange={(e) => {
+                        setHasUnsavedChanges(true);
+                        setWebsite(e.target.value);
+                      }}
                       placeholder="https://..."
                       className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm"
                     />
@@ -2115,7 +2214,10 @@ function BusinessDashboardContent() {
                       rows={4}
                       required
                       value={description}
-                      onChange={(e) => setDescription(e.target.value)}
+                      onChange={(e) => {
+                        setHasUnsavedChanges(true);
+                        setDescription(e.target.value);
+                      }}
                       placeholder="Escreva aqui sobre sua empresa, seus produtos, serviços e diferenciais..."
                       className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm placeholder:text-slate-400"
                     />
@@ -2126,7 +2228,7 @@ function BusinessDashboardContent() {
                   <button
                     type="submit"
                     disabled={saving}
-                    className="bg-[#0A4D9C] hover:bg-[#062F63] text-white font-extrabold text-xs px-5 py-3 rounded-xl inline-flex items-center gap-2 shadow-sm transition cursor-pointer"
+                    className="bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs px-5 py-3 rounded-xl inline-flex items-center gap-2 shadow-sm transition cursor-pointer"
                   >
                     {saving ? (
                       <Loader2 className="w-4 h-4 animate-spin" />
@@ -2168,12 +2270,13 @@ function BusinessDashboardContent() {
                     <input
                       type="checkbox"
                       checked={businessHours.enabled}
-                      onChange={(e) =>
+                      onChange={(e) => {
+                        setHasUnsavedChanges(true);
                         setBusinessHours({
                           ...businessHours,
                           enabled: e.target.checked,
-                        })
-                      }
+                        });
+                      }}
                       className="w-4 h-4 accent-purple-600"
                     />
                     Exibir Horário de Funcionamento
@@ -2187,12 +2290,13 @@ function BusinessDashboardContent() {
                         <input
                           type="checkbox"
                           checked={Boolean(businessHours.is24h)}
-                          onChange={(e) =>
+                          onChange={(e) => {
+                            setHasUnsavedChanges(true);
                             setBusinessHours({
                               ...businessHours,
                               is24h: e.target.checked,
-                            })
-                          }
+                            });
+                          }}
                           className="w-4 h-4 accent-emerald-600"
                         />
                         Atendimento 24 horas (todos os dias)
@@ -2299,7 +2403,7 @@ function BusinessDashboardContent() {
                     <button
                       type="submit"
                       disabled={saving}
-                      className="bg-[#0A4D9C] hover:bg-[#062F63] text-white font-extrabold text-xs px-4 py-3 rounded-xl inline-flex items-center gap-1.5 shadow-sm transition cursor-pointer"
+                      className="bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs px-4 py-3 rounded-xl inline-flex items-center gap-1.5 shadow-sm transition cursor-pointer"
                     >
                       {saving ? (
                         <Loader2 className="w-4 h-4 animate-spin" />
@@ -2325,6 +2429,31 @@ function BusinessDashboardContent() {
             {/* ETAPA 3: LOGOMARCA, FOTO VITRINE, BANNER CAPA, GALERIA E VÍDEOS */}
             {formStep === "media" && (
               <div className="space-y-6">
+                {/* BANNER FIXO COM PULSO LEVE: AJUDA PARA CRIAR/CADASTRAR IMAGENS E VÍDEOS */}
+                <div className="rounded-2xl bg-gradient-to-r from-amber-50 via-orange-50 to-amber-50 border-2 border-[#FF7A00]/80 p-4 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="flex items-start gap-3">
+                    <span className="w-3 h-3 rounded-full bg-[#1DB954] animate-ping shrink-0 mt-1.5" />
+                    <div>
+                      <p className="text-xs sm:text-sm font-black text-slate-900 animate-pulse">
+                        Precisa de ajuda para criar ou cadastrar suas imagens e vídeos?
+                      </p>
+                      <p className="text-[11px] text-slate-600 mt-0.5">
+                        Nossa equipe monta ou ajusta suas artes e publica sua vitrine no guia. Chame agora no WhatsApp!
+                      </p>
+                    </div>
+                  </div>
+
+                  <a
+                    href={mediaHelpWaUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="bg-[#1DB954] hover:bg-[#18a349] text-white font-extrabold text-xs px-4 py-3 rounded-xl inline-flex items-center justify-center gap-2 shadow-sm shrink-0 transition"
+                  >
+                    <MessageCircle className="w-4 h-4 fill-white" />
+                    Chamar no WhatsApp
+                  </a>
+                </div>
+
                 <div className="bg-white rounded-2xl p-5 sm:p-6 shadow-sm border border-slate-100 space-y-5">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 border-b border-slate-100">
                     <div className="flex items-center gap-2">
@@ -2607,7 +2736,10 @@ function BusinessDashboardContent() {
                       <input
                         type="url"
                         value={youtubeHorizontal}
-                        onChange={(e) => setYoutubeHorizontal(e.target.value)}
+                        onChange={(e) => {
+                          setHasUnsavedChanges(true);
+                          setYoutubeHorizontal(e.target.value);
+                        }}
                         placeholder="https://www.youtube.com/watch?v=..."
                         className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm"
                       />
@@ -2639,7 +2771,10 @@ function BusinessDashboardContent() {
                               <input
                                 type="url"
                                 value={slot.val}
-                                onChange={(e) => slot.set(e.target.value)}
+                                onChange={(e) => {
+                                  setHasUnsavedChanges(true);
+                                  slot.set(e.target.value);
+                                }}
                                 placeholder="https://youtube.com/shorts/..."
                                 className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
                               />
@@ -2668,7 +2803,7 @@ function BusinessDashboardContent() {
                       <button
                         type="submit"
                         disabled={saving}
-                        className="bg-[#0A4D9C] hover:bg-[#062F63] text-white font-extrabold text-xs px-4 py-3 rounded-xl inline-flex items-center gap-1.5 shadow-sm transition cursor-pointer"
+                        className="bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs px-4 py-3 rounded-xl inline-flex items-center gap-1.5 shadow-sm transition cursor-pointer"
                       >
                         {saving ? (
                           <Loader2 className="w-4 h-4 animate-spin" />
@@ -2747,7 +2882,10 @@ function BusinessDashboardContent() {
                             type="text"
                             required={couponActive}
                             value={couponTitle}
-                            onChange={(e) => setCouponTitle(e.target.value)}
+                            onChange={(e) => {
+                              setHasUnsavedChanges(true);
+                              setCouponTitle(e.target.value);
+                            }}
                             placeholder="Ex: 5% OFF na Hospedagem à vista"
                             className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm"
                           />
@@ -2760,7 +2898,10 @@ function BusinessDashboardContent() {
                             type="text"
                             required={couponActive}
                             value={couponCode}
-                            onChange={(e) => setCouponCode(e.target.value)}
+                            onChange={(e) => {
+                              setHasUnsavedChanges(true);
+                              setCouponCode(e.target.value);
+                            }}
                             placeholder="Ex: CALDAS05"
                             className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm uppercase"
                           />
@@ -2772,7 +2913,10 @@ function BusinessDashboardContent() {
                           <input
                             type="text"
                             value={couponRules}
-                            onChange={(e) => setCouponRules(e.target.value)}
+                            onChange={(e) => {
+                              setHasUnsavedChanges(true);
+                              setCouponRules(e.target.value);
+                            }}
                             placeholder="Válido de domingo a quinta"
                             className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm"
                           />
@@ -2806,7 +2950,10 @@ function BusinessDashboardContent() {
                     <input
                       type="checkbox"
                       checked={acceptedTerms}
-                      onChange={(e) => setAcceptedTerms(e.target.checked)}
+                      onChange={(e) => {
+                        setHasUnsavedChanges(true);
+                        setAcceptedTerms(e.target.checked);
+                      }}
                       className="w-4 h-4 mt-0.5 accent-[#0A4D9C] shrink-0"
                     />
                     <span className="text-xs font-bold text-slate-800">
@@ -2865,7 +3012,7 @@ function BusinessDashboardContent() {
                     <button
                       type="submit"
                       disabled={saving}
-                      className="w-full sm:w-auto bg-[#0A4D9C] hover:bg-[#062F63] text-white font-extrabold text-sm px-8 py-4 rounded-2xl shadow-lg inline-flex items-center justify-center gap-2 transition cursor-pointer"
+                      className="w-full sm:w-auto bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-sm px-8 py-4 rounded-2xl shadow-lg inline-flex items-center justify-center gap-2 transition cursor-pointer"
                     >
                       {saving ? (
                         <Loader2 className="w-4 h-4 animate-spin" />
@@ -3078,6 +3225,73 @@ function BusinessDashboardContent() {
           </div>
         )}
       </main>
+
+      {/* MODAL: ALTERAÇÕES NÃO SALVAS AO TENTAR SAIR */}
+      {pendingExitAction && (
+        <div
+          onClick={() => setPendingExitAction(null)}
+          className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white rounded-3xl max-w-md w-full p-6 sm:p-7 shadow-2xl border border-slate-100 relative space-y-4 text-center"
+          >
+            <button
+              type="button"
+              onClick={() => setPendingExitAction(null)}
+              aria-label="Fechar"
+              className="absolute top-4 right-4 text-slate-400 hover:text-slate-700 p-1.5 rounded-full cursor-pointer"
+            >
+              <X className="w-5 h-5" />
+            </button>
+
+            <div className="w-14 h-14 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center mx-auto">
+              <AlertTriangle className="w-8 h-8" />
+            </div>
+
+            <h3 className="text-xl font-black text-slate-900">
+              Você precisa salvar as alterações!
+            </h3>
+
+            <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+              Existem alterações feitas na página de <strong>{name || "sua empresa"}</strong> que ainda não foram salvas. Se sair agora, o que não foi gravado será perdido.
+            </p>
+
+            <div className="pt-1 space-y-2.5">
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => {
+                  const actionToRun = pendingExitAction;
+                  setPendingExitAction(null);
+                  executeSaveBusiness(actionToRun);
+                }}
+                className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs sm:text-sm py-3.5 px-5 rounded-2xl shadow-md inline-flex items-center justify-center gap-2 transition cursor-pointer"
+              >
+                {saving ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <Save className="w-4 h-4" />
+                )}
+                Salvar Alterações Agora
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  const actionToRun = pendingExitAction;
+                  setHasUnsavedChanges(false);
+                  setPendingExitAction(null);
+                  actionToRun();
+                }}
+                className="w-full bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs py-2.5 rounded-xl transition cursor-pointer"
+              >
+                Sair sem Salvar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* POP-UP DE ALERTA: OBRIGATÓRIO ESCOLHER A CATEGORIA ANTES DE AVANÇAR */}
       {showCategoryRequiredModal && (
@@ -3309,7 +3523,7 @@ function BusinessDashboardContent() {
               <button
                 type="button"
                 onClick={() => setShowSavedSuccessModal(false)}
-                className="w-full bg-[#0A4D9C] hover:bg-[#062F63] text-white font-extrabold text-sm py-3.5 px-5 rounded-2xl shadow-md transition cursor-pointer"
+                className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-sm py-3.5 px-5 rounded-2xl shadow-md transition cursor-pointer"
               >
                 OK, Continuar
               </button>
@@ -3414,7 +3628,7 @@ function BusinessDashboardContent() {
                   <button
                     type="button"
                     onClick={handleCloseApprovalModal}
-                    className="w-full bg-[#0A4D9C] hover:bg-[#062F63] text-white font-extrabold text-sm py-3.5 px-5 rounded-2xl shadow-md transition cursor-pointer"
+                    className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-sm py-3.5 px-5 rounded-2xl shadow-md transition cursor-pointer"
                   >
                     Fechar
                   </button>
