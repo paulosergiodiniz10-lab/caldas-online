@@ -199,7 +199,7 @@ function BusinessDashboardContent() {
     { label: string; step: FormStepTab }[]
   >([]);
 
-  // Campos da Empresa / Anúncio ativo (nasce vazio para obrigar escolha da categoria)
+  // Campos da Empresa / Anúncio ativo
   const [name, setName] = useState("");
   const [category, setCategory] = useState("");
   const [extraCategories, setExtraCategories] = useState<string[]>([]);
@@ -258,7 +258,6 @@ function BusinessDashboardContent() {
   const freePlanMaxPhotos =
     plans.find((p) => p.id === "gratis")?.maxPhotos ?? 5;
 
-  // Detecta o plano atual cadastrado para exibir no topo do painel
   const matchedPlanDoc =
     plans.find((p) => p.id === planId) ||
     plans.find(
@@ -281,7 +280,6 @@ function BusinessDashboardContent() {
       ? "Plano Personalizado"
       : "Grátis");
 
-  // Define se a empresa está em plano pago
   const hasPaidTier =
     !isExplicitlyFree &&
     ((Boolean(planId) && planId !== "gratis" && planId !== "free") ||
@@ -756,6 +754,26 @@ function BusinessDashboardContent() {
     }
   };
 
+  // PERSISTE IMAGEM IMEDIATAMENTE NO FIRESTORE QUANDO A EMPRESA JÁ EXISTE
+  const persistImageImmediatelyIfExisting = async (
+    field: "logoUrl" | "showcaseUrl" | "coverUrl" | "gallery",
+    value: string | string[]
+  ) => {
+    if (!businessId || isCreatingNewAd) return;
+    try {
+      await updateDoc(doc(db, "businesses", businessId), {
+        [field]: value,
+      });
+      setUserBusinesses((prev) =>
+        prev.map((item) =>
+          item.id === businessId ? { ...item, [field]: value } : item
+        )
+      );
+    } catch (err) {
+      console.error("Erro ao gravar imagem automaticamente:", err);
+    }
+  };
+
   const handleUploadSingle = async (
     e: React.ChangeEvent<HTMLInputElement>,
     target: "logo" | "showcase" | "cover"
@@ -768,9 +786,16 @@ function BusinessDashboardContent() {
 
     try {
       const url = await compressAndUploadImage(file);
-      if (target === "logo") setLogoUrl(url);
-      else if (target === "showcase") setShowcaseUrl(url);
-      else setCoverUrl(url);
+      if (target === "logo") {
+        setLogoUrl(url);
+        await persistImageImmediatelyIfExisting("logoUrl", url);
+      } else if (target === "showcase") {
+        setShowcaseUrl(url);
+        await persistImageImmediatelyIfExisting("showcaseUrl", url);
+      } else {
+        setCoverUrl(url);
+        await persistImageImmediatelyIfExisting("coverUrl", url);
+      }
     } catch (err) {
       alert(err instanceof Error ? err.message : "Erro ao enviar imagem.");
     } finally {
@@ -794,7 +819,9 @@ function BusinessDashboardContent() {
     setUploadingGallery(true);
     try {
       const url = await compressAndUploadImage(file);
-      setGallery((prev) => [...prev, url]);
+      const nextGallery = [...gallery, url];
+      setGallery(nextGallery);
+      await persistImageImmediatelyIfExisting("gallery", nextGallery);
     } catch (err) {
       alert(err instanceof Error ? err.message : "Erro ao enviar foto.");
     } finally {
@@ -803,8 +830,10 @@ function BusinessDashboardContent() {
     }
   };
 
-  const handleRemoveGalleryPhoto = (idx: number) => {
-    setGallery((prev) => prev.filter((_, i) => i !== idx));
+  const handleRemoveGalleryPhoto = async (idx: number) => {
+    const nextGallery = gallery.filter((_, i) => i !== idx);
+    setGallery(nextGallery);
+    await persistImageImmediatelyIfExisting("gallery", nextGallery);
   };
 
   const collectMissingItems = (): { label: string; step: FormStepTab }[] => {
@@ -865,25 +894,8 @@ function BusinessDashboardContent() {
     return missing;
   };
 
-  const handleSaveBusiness = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const executeSaveBusiness = async () => {
     if (!user) return;
-
-    if (!category.trim()) {
-      setFormStep("info");
-      setHighlightCategoryError(true);
-      setShowCategoryRequiredModal(true);
-      return;
-    }
-
-    if (!isMasterUser) {
-      const missing = collectMissingItems();
-      if (missing.length > 0) {
-        setMissingRequirements(missing);
-        setFormStep(missing[0].step);
-        return;
-      }
-    }
 
     const allVideoInputs = [
       youtubeHorizontal,
@@ -909,14 +921,16 @@ function BusinessDashboardContent() {
 
       const finalMaxPhotos = Math.max(1, maxPhotos || freePlanMaxPhotos);
       const finalMaxCategories = Math.max(1, maxCategories || 1);
-      const allSelectedCategories = Array.from(
-        new Set([
-          category,
-          ...extraCategories
-            .filter((c) => c && c !== category)
-            .slice(0, Math.max(0, finalMaxCategories - 1)),
-        ])
-      );
+      const allSelectedCategories = category.trim()
+        ? Array.from(
+            new Set([
+              category.trim(),
+              ...extraCategories
+                .filter((c) => c && c !== category.trim())
+                .slice(0, Math.max(0, finalMaxCategories - 1)),
+            ])
+          )
+        : [];
 
       const hasSelectedExperience = allSelectedCategories.some((c) =>
         isExperienceSlug(c)
@@ -932,7 +946,7 @@ function BusinessDashboardContent() {
       const payload = {
         ownerId: effectiveOwnerId,
         name: name.trim(),
-        category,
+        category: category.trim(),
         categories: allSelectedCategories,
         subcategory: subcategory.trim(),
         description: description.trim(),
@@ -971,7 +985,7 @@ function BusinessDashboardContent() {
         await updateDoc(doc(db, "businesses", businessId), payload);
       } else {
         const uniqueSuffix = `${user.uid.slice(0, 4)}-${Date.now().toString(36).slice(-4)}`;
-        const newSlug = `${createSlug(name)}-${uniqueSuffix}`;
+        const newSlug = `${createSlug(name || "empresa")}-${uniqueSuffix}`;
         await setDoc(doc(db, "businesses", newSlug), {
           ...payload,
           slug: newSlug,
@@ -1020,6 +1034,29 @@ function BusinessDashboardContent() {
     } finally {
       setSaving(false);
     }
+  };
+
+  const handleSaveBusiness = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!user) return;
+
+    if (!category.trim()) {
+      setFormStep("info");
+      setHighlightCategoryError(true);
+      setShowCategoryRequiredModal(true);
+      return;
+    }
+
+    if (!isMasterUser) {
+      const missing = collectMissingItems();
+      if (missing.length > 0) {
+        setMissingRequirements(missing);
+        setFormStep(missing[0].step);
+        return;
+      }
+    }
+
+    await executeSaveBusiness();
   };
 
   const handleCloseApprovalModal = () => {
@@ -1222,7 +1259,6 @@ function BusinessDashboardContent() {
     isExperienceSlug(c)
   );
 
-  // Indicadores de completude por etapa da ficha
   const isStepInfoComplete = Boolean(
     name.trim() &&
       category.trim() &&
@@ -1273,9 +1309,8 @@ function BusinessDashboardContent() {
     },
   ];
 
-  // Bloqueia troca de etapa caso não tenha escolhido a categoria principal obrigatória
   const handleGoToStep = (nextStep: FormStepTab) => {
-    if (nextStep !== "info" && !category.trim()) {
+    if (nextStep !== "info" && !category.trim() && !isMasterUser) {
       setFormStep("info");
       setHighlightCategoryError(true);
       setShowCategoryRequiredModal(true);
@@ -1292,7 +1327,7 @@ function BusinessDashboardContent() {
     <div className="min-h-screen flex flex-col">
       <Navbar vipGroupUrl={settings.vipGroupUrl} masterWhatsApp={settings.masterWhatsApp} />
 
-      {/* TARJA DE MODO SUPORTE MASTER (QUANDO EDITANDO CONTA DE CLIENTE PELO MASTER) */}
+      {/* TARJA DE MODO SUPORTE MASTER */}
       {isAdminSupportMode && (
         <div className="bg-slate-900 text-white px-4 py-3 border-b border-slate-800">
           <div className="max-w-5xl mx-auto flex flex-wrap items-center justify-between gap-3">
@@ -1301,7 +1336,7 @@ function BusinessDashboardContent() {
                 <ShieldCheck className="w-3.5 h-3.5" /> Modo Suporte Master
               </span>
               <span className="text-slate-200 font-semibold">
-                Editando cadastro de <strong>{name || businessId}</strong> • O e-mail e acesso do cliente permanecem intactos.
+                Editando cadastro de <strong>{name || businessId}</strong> • Fotos são gravadas na hora e demais dados ao clicar em Salvar.
               </span>
             </div>
 
@@ -1365,7 +1400,7 @@ function BusinessDashboardContent() {
           </span>
         </div>
 
-        {/* Topo do Painel com Nome da Empresa Selecionada, Status e Plano Cadastrado */}
+        {/* TOPO DO PAINEL */}
         <div className="bg-white rounded-2xl p-5 shadow-sm border border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-start sm:items-center gap-3">
             <div className="w-12 h-12 rounded-xl bg-blue-50 text-[#0A4D9C] flex items-center justify-center shrink-0">
@@ -1390,7 +1425,6 @@ function BusinessDashboardContent() {
                   </span>
                 )}
 
-                {/* BADGE DO PLANO ATUAL DA EMPRESA */}
                 <button
                   type="button"
                   onClick={() => setPanelTab("plans")}
@@ -1445,7 +1479,7 @@ function BusinessDashboardContent() {
           </div>
         </div>
 
-        {/* Aviso caso esteja pendente de aprovação */}
+        {/* AVISO PENDENTE */}
         {!isApproved && !isCreatingNewAd && !isAdminSupportMode && (
           <div className="rounded-2xl bg-amber-50 border border-amber-200 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-start gap-3">
@@ -1471,7 +1505,7 @@ function BusinessDashboardContent() {
           </div>
         )}
 
-        {/* Métricas + Chamada Discreta para Planos */}
+        {/* MÉTRICAS */}
         {businessId && !isCreatingNewAd && (
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
             <div className="bg-white rounded-2xl p-4 border border-slate-100 shadow-sm flex items-center gap-3">
@@ -1510,7 +1544,7 @@ function BusinessDashboardContent() {
           </div>
         )}
 
-        {/* ABAS PRINCIPAIS: EDITAR PÁGINA vs PLANOS & VISIBILIDADE */}
+        {/* ABAS PRINCIPAIS */}
         <div className="flex flex-wrap gap-2">
           <button
             type="button"
@@ -1542,21 +1576,38 @@ function BusinessDashboardContent() {
         {/* ABA 1: FORMULÁRIO DE EDIÇÃO DA EMPRESA DIVIDIDO EM 4 ETAPAS */}
         {panelTab === "edit" && (
           <form onSubmit={handleSaveBusiness} noValidate className="space-y-6">
-            {/* CABEÇALHO + NAVEGAÇÃO POR ETAPAS (ABAS DA FICHA DE CADASTRO EM ROXO) */}
+            {/* CABEÇALHO + NAVEGAÇÃO POR ETAPAS */}
             <div className="bg-white rounded-2xl p-4 sm:p-5 shadow-sm border border-purple-200/80 space-y-3.5">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                 <div>
                   <h2 className="text-sm sm:text-base font-black text-slate-900">
                     Complete seu cadastro navegando pelas 4 etapas abaixo
                   </h2>
                   <p className="text-xs text-slate-500">
-                    Clique nas abas para preencher cada seção ou use o botão{" "}
-                    <strong className="text-purple-700">Próxima Etapa</strong>.
+                    Clique nas abas para preencher cada seção ou use{" "}
+                    <strong className="text-purple-700">Próxima Etapa</strong> /{" "}
+                    <strong className="text-[#0A4D9C]">Salvar Alterações</strong>.
                   </p>
                 </div>
-                <span className="text-[11px] font-extrabold text-purple-700 bg-purple-50 border border-purple-200 px-3 py-1 rounded-full self-start sm:self-auto">
-                  Etapa {formStepsList.find((s) => s.id === formStep)?.num} de 4
-                </span>
+
+                <div className="flex items-center gap-2 self-start sm:self-auto">
+                  <span className="text-[11px] font-extrabold text-purple-700 bg-purple-50 border border-purple-200 px-3 py-1 rounded-full">
+                    Etapa {formStepsList.find((s) => s.id === formStep)?.num} de 4
+                  </span>
+
+                  <button
+                    type="submit"
+                    disabled={saving}
+                    className="bg-[#0A4D9C] hover:bg-[#062F63] text-white font-extrabold text-xs px-4 py-2 rounded-xl inline-flex items-center gap-1.5 shadow-xs transition cursor-pointer"
+                  >
+                    {saving ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Save className="w-3.5 h-3.5" />
+                    )}
+                    {saving ? "Salvando..." : "Salvar"}
+                  </button>
+                </div>
               </div>
 
               <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
@@ -1662,7 +1713,6 @@ function BusinessDashboardContent() {
                     )}
                   </div>
 
-                  {/* AVISO EXCLUSIVO ROTA ALÉM DAS ÁGUAS (QUANDO EXPERIÊNCIAS ESTÁ PENDENTE) */}
                   {hasSelectedExperience && !isExperienceApproved && (
                     <div className="sm:col-span-2 rounded-2xl bg-cyan-50 border border-cyan-300 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                       <div className="flex items-start gap-2.5">
@@ -1689,7 +1739,7 @@ function BusinessDashboardContent() {
                     </div>
                   )}
 
-                  {/* CATEGORIAS EXTRAS (RESUMO ATIVO + BOTÃO ALTERAR CATEGORIA) */}
+                  {/* CATEGORIAS EXTRAS */}
                   <div className="sm:col-span-2 rounded-2xl bg-slate-50 border border-slate-200/90 p-4 space-y-3">
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                       <div className="space-y-0.5">
@@ -1755,7 +1805,6 @@ function BusinessDashboardContent() {
                       </div>
                     </div>
 
-                    {/* RESUMO VISUAL DAS CATEGORIAS MARCADAS */}
                     <div className="flex flex-wrap items-center gap-2 bg-white border border-slate-200/80 rounded-xl p-2.5">
                       {category.trim() ? (
                         <span
@@ -1822,7 +1871,7 @@ function BusinessDashboardContent() {
 
                     {hasUnsavedCategoryChanges && (
                       <div className="rounded-xl bg-amber-50 border border-amber-300 px-3.5 py-2 text-xs font-extrabold text-amber-900">
-                        ⚠️ Categorias alteradas! Lembre-se de salvar na última etapa.
+                        ⚠️ Categorias alteradas! Clique em <strong>Salvar</strong> para gravar.
                       </div>
                     )}
 
@@ -1970,7 +2019,6 @@ function BusinessDashboardContent() {
                     </div>
                   </div>
 
-                  {/* CONTROLE ESTRATÉGICO DE PRIVACIDADE DO ENDEREÇO NO SITE */}
                   <div className="sm:col-span-2 rounded-2xl bg-slate-50 border border-slate-200/90 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div className="space-y-0.5">
                       <p className="text-xs font-extrabold text-slate-900 flex items-center gap-1.5">
@@ -2034,7 +2082,6 @@ function BusinessDashboardContent() {
                     />
                   </div>
 
-                  {/* AVISO SOBRE LINKS EXTERNOS E MAPA NO PLANO GRÁTIS */}
                   {!canShowExternalLinks ? (
                     <div className="sm:col-span-2 rounded-2xl bg-amber-50/90 border border-amber-200 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                       <div className="flex items-start gap-2">
@@ -2075,7 +2122,20 @@ function BusinessDashboardContent() {
                   </div>
                 </div>
 
-                <div className="pt-3 border-t border-slate-100 flex items-center justify-end">
+                <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
+                  <button
+                    type="submit"
+                    disabled={saving}
+                    className="bg-[#0A4D9C] hover:bg-[#062F63] text-white font-extrabold text-xs px-5 py-3 rounded-xl inline-flex items-center gap-2 shadow-sm transition cursor-pointer"
+                  >
+                    {saving ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : (
+                      <Save className="w-4 h-4" />
+                    )}
+                    {saving ? "Salvando..." : "Salvar Dados"}
+                  </button>
+
                   <button
                     type="button"
                     onClick={() => handleGoToStep("hours")}
@@ -2225,7 +2285,7 @@ function BusinessDashboardContent() {
                   </p>
                 )}
 
-                <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
+                <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
                   <button
                     type="button"
                     onClick={() => handleGoToStep("info")}
@@ -2235,14 +2295,29 @@ function BusinessDashboardContent() {
                     Etapa Anterior
                   </button>
 
-                  <button
-                    type="button"
-                    onClick={() => handleGoToStep("media")}
-                    className="bg-purple-600 hover:bg-purple-700 text-white font-extrabold text-xs px-5 py-3 rounded-xl inline-flex items-center gap-2 shadow-sm transition cursor-pointer"
-                  >
-                    Próxima Etapa: Imagens & Vídeos
-                    <ArrowRight className="w-4 h-4" />
-                  </button>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="submit"
+                      disabled={saving}
+                      className="bg-[#0A4D9C] hover:bg-[#062F63] text-white font-extrabold text-xs px-4 py-3 rounded-xl inline-flex items-center gap-1.5 shadow-sm transition cursor-pointer"
+                    >
+                      {saving ? (
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                      ) : (
+                        <Save className="w-4 h-4" />
+                      )}
+                      Salvar
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => handleGoToStep("media")}
+                      className="bg-purple-600 hover:bg-purple-700 text-white font-extrabold text-xs px-5 py-3 rounded-xl inline-flex items-center gap-2 shadow-sm transition cursor-pointer"
+                    >
+                      Próxima Etapa: Imagens & Vídeos
+                      <ArrowRight className="w-4 h-4" />
+                    </button>
+                  </div>
                 </div>
               </div>
             )}
@@ -2259,11 +2334,10 @@ function BusinessDashboardContent() {
                       </h2>
                     </div>
                     <span className="text-[11px] font-bold bg-emerald-50 text-emerald-800 px-2.5 py-1 rounded-lg">
-                      Compressão automática • Máx. 1 MB final
+                      Fotos gravadas na hora • Máx. 1 MB final
                     </span>
                   </div>
 
-                  {/* AVISO OBRIGATÓRIO DAS 3 IMAGENS PRINCIPAIS */}
                   <div className="rounded-2xl bg-amber-50 border border-amber-300 p-3.5 flex items-start gap-2.5">
                     <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
                     <p className="text-xs text-amber-950 leading-relaxed">
@@ -2271,7 +2345,6 @@ function BusinessDashboardContent() {
                     </p>
                   </div>
 
-                  {/* 3 IDENTIDADES VISUAIS SEPARADAS (LOGO | FOTO VITRINE | BANNER CAPA) */}
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                     {/* 1. LOGOMARCA QUADRADA */}
                     <div
@@ -2328,7 +2401,7 @@ function BusinessDashboardContent() {
                       </label>
                     </div>
 
-                    {/* 2. FOTO VITRINE (CARD DA HOME E CATEGORIAS) */}
+                    {/* 2. FOTO VITRINE */}
                     <div
                       className={`border-2 border-dashed rounded-2xl p-4 flex flex-col justify-between gap-3 ${
                         showcaseUrl
@@ -2383,7 +2456,7 @@ function BusinessDashboardContent() {
                       </label>
                     </div>
 
-                    {/* 3. BANNER CAPA (TOPO DA PÁGINA INTERNA) */}
+                    {/* 3. BANNER CAPA */}
                     <div
                       className={`border-2 border-dashed rounded-2xl p-4 flex flex-col justify-between gap-3 ${
                         coverUrl
@@ -2504,7 +2577,7 @@ function BusinessDashboardContent() {
                   </div>
                 </div>
 
-                {/* VÍDEOS DO YOUTUBE (EXCLUSIVO ASSINANTES) */}
+                {/* VÍDEOS DO YOUTUBE */}
                 <div className="bg-white rounded-2xl p-5 sm:p-6 shadow-sm border border-slate-100 space-y-4">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div className="flex items-center gap-2">
@@ -2581,7 +2654,7 @@ function BusinessDashboardContent() {
                     </div>
                   </div>
 
-                  <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
+                  <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
                     <button
                       type="button"
                       onClick={() => handleGoToStep("hours")}
@@ -2591,14 +2664,29 @@ function BusinessDashboardContent() {
                       Etapa Anterior
                     </button>
 
-                    <button
-                      type="button"
-                      onClick={() => handleGoToStep("finish")}
-                      className="bg-purple-600 hover:bg-purple-700 text-white font-extrabold text-xs px-5 py-3 rounded-xl inline-flex items-center gap-2 shadow-sm transition cursor-pointer"
-                    >
-                      Próxima Etapa: Cupom & Finalizar
-                      <ArrowRight className="w-4 h-4" />
-                    </button>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="submit"
+                        disabled={saving}
+                        className="bg-[#0A4D9C] hover:bg-[#062F63] text-white font-extrabold text-xs px-4 py-3 rounded-xl inline-flex items-center gap-1.5 shadow-sm transition cursor-pointer"
+                      >
+                        {saving ? (
+                          <Loader2 className="w-4 h-4 animate-spin" />
+                        ) : (
+                          <Save className="w-4 h-4" />
+                        )}
+                        Salvar
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => handleGoToStep("finish")}
+                        className="bg-purple-600 hover:bg-purple-700 text-white font-extrabold text-xs px-5 py-3 rounded-xl inline-flex items-center gap-2 shadow-sm transition cursor-pointer"
+                      >
+                        Próxima Etapa: Cupom & Finalizar
+                        <ArrowRight className="w-4 h-4" />
+                      </button>
+                    </div>
                   </div>
                 </div>
               </div>
@@ -2607,7 +2695,6 @@ function BusinessDashboardContent() {
             {/* ETAPA 4: CUPOM DE DESCONTO, TERMOS E BOTÃO FINALIZAR */}
             {formStep === "finish" && (
               <div className="space-y-6">
-                {/* CUPOM DE DESCONTO */}
                 <div className="bg-white rounded-2xl p-5 sm:p-6 shadow-sm border border-slate-100 space-y-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
@@ -2695,7 +2782,6 @@ function BusinessDashboardContent() {
                   )}
                 </div>
 
-                {/* REGRAS DO GUIA E TERMO DE RESPONSABILIDADE */}
                 <div className="bg-white rounded-2xl p-5 sm:p-6 shadow-sm border border-slate-200 space-y-4">
                   <div className="flex items-center gap-2">
                     <ShieldCheck className="w-5 h-5 text-[#0A4D9C]" />
@@ -2728,7 +2814,6 @@ function BusinessDashboardContent() {
                     </span>
                   </label>
 
-                  {/* CHECKLIST RÁPIDO ANTES DE ENVIAR */}
                   <div className="rounded-xl bg-purple-50/70 border border-purple-200/80 p-3.5 flex flex-wrap items-center gap-3 text-xs">
                     <span
                       className={`inline-flex items-center gap-1 font-extrabold ${
@@ -2802,7 +2887,7 @@ function BusinessDashboardContent() {
           </form>
         )}
 
-        {/* ABA 2: PLANOS & VISIBILIDADE (TABELA DE UPGRADE DO LOJISTA) */}
+        {/* ABA 2: PLANOS & VISIBILIDADE */}
         {panelTab === "plans" && (
           <div className="space-y-5">
             <div className="bg-white rounded-2xl p-5 sm:p-6 shadow-sm border border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -3110,7 +3195,7 @@ function BusinessDashboardContent() {
         </div>
       )}
 
-      {/* POP-UP CLEAN: LIBERAR CUPOM DE DESCONTO (EXCLUSIVO PLANOS / AVULSO) */}
+      {/* POP-UP CLEAN: LIBERAR CUPOM DE DESCONTO */}
       {showCouponUpgradeModal && (
         <div
           onClick={() => setShowCouponUpgradeModal(false)}
@@ -3233,7 +3318,7 @@ function BusinessDashboardContent() {
         </div>
       )}
 
-      {/* POP-UP EXCLUSIVO: CATEGORIA EXPERIÊNCIAS (ROTA ALÉM DAS ÁGUAS) */}
+      {/* POP-UP EXCLUSIVO: CATEGORIA EXPERIÊNCIAS */}
       {showExperienceModal && (
         <div
           onClick={() => setShowExperienceModal(false)}
@@ -3265,7 +3350,7 @@ function BusinessDashboardContent() {
             </p>
 
             <p className="text-xs text-slate-800 font-medium bg-slate-100 border border-slate-300/90 rounded-xl p-3.5 leading-relaxed">
-              Fique tranquilo: sua página continua funcionando normalmente nas demais categorias enquanto nossa equipe valida sua associação. Lembre-se também de clicar em <strong className="text-slate-950">Salvar</strong> na última etapa!
+              Fique tranquilo: sua página continua funcionando normalmente nas demais categorias enquanto nossa equipe valida sua associação. Lembre-se também de clicar em <strong className="text-slate-950">Salvar</strong>!
             </p>
 
             <div className="pt-1 space-y-2.5">
@@ -3292,7 +3377,7 @@ function BusinessDashboardContent() {
         </div>
       )}
 
-      {/* POP-UP DE CADASTRO RECEBIDO / CONFIRMAÇÃO APÓS CLICAR NO WHATSAPP */}
+      {/* POP-UP DE CADASTRO RECEBIDO */}
       {showApprovalModal && (
         <div
           onClick={handleCloseApprovalModal}
