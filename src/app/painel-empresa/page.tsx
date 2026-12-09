@@ -119,9 +119,17 @@ function formatCep(value: string): string {
   return digits;
 }
 
-function isValidYoutubeUrl(url: string): boolean {
+function isValidVideoUrl(url: string): boolean {
   if (!url.trim()) return true;
-  return /^(https?:\/\/)?(www\.)?(youtube\.com|youtu\.be)\/.+$/i.test(url.trim());
+  const trimmed = url.trim();
+  const isYoutube = /^(https?:\/\/)?(www\.)?(youtube\.com|youtu\.be)\/.+$/i.test(
+    trimmed
+  );
+  const isInstagram =
+    /^(https?:\/\/)?(www\.)?instagram\.com\/(reel|reels|p|tv)\/[^/?#]+/i.test(
+      trimmed
+    );
+  return isYoutube || isInstagram;
 }
 
 function formatPlanPrice(plan: ExtendedPlanDoc): string {
@@ -260,7 +268,7 @@ function BusinessDashboardContent() {
   const [viewsCount, setViewsCount] = useState(0);
   const [whatsappClicks, setWhatsappClicks] = useState(0);
 
-  // Vídeos YouTube (Exclusivo Assinantes)
+  // Vídeos YouTube / Instagram (Exclusivo Assinantes)
   const [youtubeHorizontal, setYoutubeHorizontal] = useState("");
   const [youtubeVertical1, setYoutubeVertical1] = useState("");
   const [youtubeVertical2, setYoutubeVertical2] = useState("");
@@ -974,8 +982,10 @@ Aguardo o retorno da equipe para ativar nossa página!`;
       youtubeVertical3,
     ];
     for (const link of allVideoInputs) {
-      if (!isValidYoutubeUrl(link)) {
-        alert("Atenção: Aceitamos apenas links do YouTube (youtube.com ou youtu.be).");
+      if (!isValidVideoUrl(link)) {
+        alert(
+          "Atenção: Aceitamos links do YouTube (youtube.com, youtu.be) ou Instagram (reel, p, tv)."
+        );
         setFormStep("media");
         return;
       }
@@ -2969,14 +2979,19 @@ Aguardo o retorno da equipe para ativar nossa página!`;
                   </div>
                 </div>
 
-                {/* VÍDEOS DO YOUTUBE */}
+                {/* VÍDEOS DO YOUTUBE OU INSTAGRAM */}
                 <div className="bg-white rounded-2xl p-5 sm:p-6 shadow-sm border border-slate-100 space-y-4">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                    <div className="flex items-center gap-2">
-                      <Youtube className="w-5 h-5 text-red-600" />
-                      <h2 className="font-extrabold text-slate-900">
-                        Vídeos do YouTube ({maxVideos} vídeo(s) liberados)
-                      </h2>
+                    <div className="space-y-0.5">
+                      <div className="flex items-center gap-2">
+                        <Youtube className="w-5 h-5 text-red-600" />
+                        <h2 className="font-extrabold text-slate-900">
+                          Vídeos — YouTube ou Instagram ({maxVideos} vídeo(s) liberados)
+                        </h2>
+                      </div>
+                      <p className="text-[11px] text-slate-500">
+                        Aceita links públicos do <strong>YouTube</strong> (vídeos/Shorts) ou <strong>Instagram</strong> (Reels/posts).
+                      </p>
                     </div>
 
                     {maxVideos < 4 && (
@@ -2993,7 +3008,7 @@ Aguardo o retorno da equipe para ativar nossa página!`;
 
                   <div>
                     <label className="block text-xs font-bold text-slate-700 mb-1">
-                      Vídeo Principal Horizontal (Exibe primeiro em destaque)
+                      Vídeo Principal Horizontal (YouTube ou Instagram — exibe primeiro em destaque)
                     </label>
                     {maxVideos >= 1 ? (
                       <input
@@ -3003,7 +3018,7 @@ Aguardo o retorno da equipe para ativar nossa página!`;
                           setHasUnsavedChanges(true);
                           setYoutubeHorizontal(e.target.value);
                         }}
-                        placeholder="https://www.youtube.com/watch?v=..."
+                        placeholder="https://www.youtube.com/watch?v=... ou https://www.instagram.com/reel/..."
                         className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm"
                       />
                     ) : (
@@ -3015,7 +3030,7 @@ Aguardo o retorno da equipe para ativar nossa página!`;
 
                   <div className="pt-2 border-t border-slate-100 space-y-3">
                     <p className="text-xs font-bold text-slate-700">
-                      Vídeos Verticais (YouTube Shorts — {unlockedVerticalVideos} de 3 liberados)
+                      Vídeos Verticais (YouTube Shorts ou Instagram Reels — {unlockedVerticalVideos} de 3 liberados)
                     </p>
 
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -3038,7 +3053,7 @@ Aguardo o retorno da equipe para ativar nossa página!`;
                                   setHasUnsavedChanges(true);
                                   slot.set(e.target.value);
                                 }}
-                                placeholder="https://youtube.com/shorts/..."
+                                placeholder="https://youtube.com/shorts/... ou instagram.com/reel/..."
                                 className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
                               />
                             ) : (
