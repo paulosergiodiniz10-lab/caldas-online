@@ -62,7 +62,12 @@ interface BusinessProfileClientProps {
   initialSettings?: SiteSettings;
 }
 
-function getVideoEmbedUrl(url: string): string | null {
+interface ParsedVideoEmbed {
+  embedUrl: string;
+  isVertical: boolean;
+}
+
+function getVideoEmbedInfo(url: string): ParsedVideoEmbed | null {
   if (!url) return null;
   const cleanUrl = url.trim();
 
@@ -70,7 +75,11 @@ function getVideoEmbedUrl(url: string): string | null {
     /(?:youtu\.be\/|youtube\.com\/(?:watch\?v=|embed\/|shorts\/|v\/))([a-zA-Z0-9_-]{11})/
   );
   if (ytMatch) {
-    return `https://www.youtube.com/embed/${ytMatch[1]}`;
+    const isShort = /youtube\.com\/shorts\//i.test(cleanUrl);
+    return {
+      embedUrl: `https://www.youtube.com/embed/${ytMatch[1]}`,
+      isVertical: isShort,
+    };
   }
 
   const igMatch = cleanUrl.match(
@@ -80,7 +89,10 @@ function getVideoEmbedUrl(url: string): string | null {
     const rawKind = igMatch[1].toLowerCase();
     const kind = rawKind === "reels" ? "reel" : rawKind;
     const code = igMatch[2];
-    return `https://www.instagram.com/${kind}/${code}/embed/`;
+    return {
+      embedUrl: `https://www.instagram.com/${kind}/${code}/embed/`,
+      isVertical: true,
+    };
   }
 
   return null;
@@ -386,7 +398,6 @@ export function BusinessProfileClient({
   );
   const todayKey = JS_DAY_TO_KEY[localCaldasNow.getDay()];
 
-  // Regra de plano pago vs Grátis
   const hasPaidTierFallback =
     (Boolean(business.planId) &&
       business.planId !== "gratis" &&
@@ -401,7 +412,6 @@ export function BusinessProfileClient({
       ? business.showCouponOnCard
       : hasPaidTierFallback;
 
-  // No plano Grátis, Instagram, Site e Localização ficam ocultos (só libera em planos pagos ou por brinde no Master)
   const isExternalLinksEligible =
     typeof business.allowExternalLinks === "boolean"
       ? business.allowExternalLinks
@@ -417,7 +427,6 @@ export function BusinessProfileClient({
   const couponTitle = business.coupon?.title || "Desconto Especial";
   const couponRules = business.coupon?.rules || "";
 
-  // Data exata do dia em que o visitante está acessando/baixando o cupom
   const nowDate = issuedAt || new Date();
   const issuedDateTimeText = formatDateTimePtBr(nowDate);
 
@@ -629,7 +638,6 @@ export function BusinessProfileClient({
     }
   };
 
-  // Regras de privacidade e elegibilidade de endereço, localização, Instagram e Site
   const isAddressVisible =
     isExternalLinksEligible && business.showAddressOnSite !== false;
   const hasGoogleMapsLink = Boolean(
@@ -659,15 +667,15 @@ export function BusinessProfileClient({
   const allowedVideos = business.maxVideos ?? 0;
   const horizontalEmbed =
     allowedVideos >= 1 && business.youtubeHorizontal
-      ? getVideoEmbedUrl(business.youtubeHorizontal)
+      ? getVideoEmbedInfo(business.youtubeHorizontal)
       : null;
 
   const verticalEmbeds =
     allowedVideos > 1 && Array.isArray(business.youtubeVerticals)
       ? business.youtubeVerticals
           .slice(0, allowedVideos - 1)
-          .map((url) => getVideoEmbedUrl(url))
-          .filter((u): u is string => Boolean(u))
+          .map((url) => getVideoEmbedInfo(url))
+          .filter((info): info is ParsedVideoEmbed => Boolean(info))
       : [];
 
   const optimizedCover = optimizeCloudinaryUrl(business.coverUrl);
@@ -794,7 +802,6 @@ export function BusinessProfileClient({
             )}
 
             <div className="space-y-1.5">
-              {/* SELOS: EMPRESA VERIFICADA (ESTILO META) + STATUS DE FUNCIONAMENTO */}
               <div className="flex flex-wrap items-center gap-2">
                 {isVerified && (
                   <span className="inline-flex items-center gap-1.5 bg-[#1877F2]/10 text-[#1877F2] border border-[#1877F2]/25 text-[11px] font-extrabold px-2.5 py-0.5 rounded-full">
@@ -858,7 +865,7 @@ export function BusinessProfileClient({
           )}
         </div>
 
-        {/* CUPOM DE DESCONTO INTELIGENTE (DATA DO DIA + VÁLIDO POR 24H) */}
+        {/* CUPOM DE DESCONTO INTELIGENTE */}
         {hasCoupon && (
           <div className="rounded-3xl bg-gradient-to-r from-[#FF7A00] via-orange-500 to-[#FFB800] p-5 sm:p-7 shadow-md text-slate-950 space-y-4">
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
@@ -1117,15 +1124,21 @@ export function BusinessProfileClient({
           </div>
         )}
 
-        {/* VÍDEOS DO YOUTUBE OU INSTAGRAM (ASSINANTES) */}
+        {/* VÍDEOS DO YOUTUBE OU INSTAGRAM (HORIZONTAL PARA YOUTUBE / VERTICAL ESTILO CELULAR PARA INSTA) */}
         {(horizontalEmbed || verticalEmbeds.length > 0) && (
           <div className="bg-white rounded-3xl p-5 sm:p-7 shadow-sm border border-slate-200/80 space-y-5">
             <h2 className="text-lg font-black text-slate-900">Vídeos</h2>
 
             {horizontalEmbed && (
-              <div className="aspect-video w-full rounded-2xl overflow-hidden bg-slate-950 shadow">
+              <div
+                className={
+                  horizontalEmbed.isVertical
+                    ? "aspect-[9/16] w-full max-w-[380px] mx-auto rounded-3xl overflow-hidden bg-slate-950 shadow-lg border-4 border-slate-900"
+                    : "aspect-video w-full rounded-2xl overflow-hidden bg-slate-950 shadow"
+                }
+              >
                 <iframe
-                  src={horizontalEmbed}
+                  src={horizontalEmbed.embedUrl}
                   title={`Vídeo ${business.name}`}
                   allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                   allowFullScreen
@@ -1136,13 +1149,13 @@ export function BusinessProfileClient({
 
             {verticalEmbeds.length > 0 && (
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                {verticalEmbeds.map((vUrl, idx) => (
+                {verticalEmbeds.map((vInfo, idx) => (
                   <div
                     key={idx}
-                    className="aspect-[9/16] w-full rounded-2xl overflow-hidden bg-slate-950 shadow"
+                    className="aspect-[9/16] w-full max-w-[380px] mx-auto rounded-3xl overflow-hidden bg-slate-950 shadow-lg border-4 border-slate-900"
                   >
                     <iframe
-                      src={vUrl}
+                      src={vInfo.embedUrl}
                       title={`Vídeo Vertical ${idx + 1}`}
                       allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                       allowFullScreen
@@ -1203,14 +1216,12 @@ export function BusinessProfileClient({
           onTouchEnd={handleLightboxTouchEnd}
           className="fixed inset-0 z-50 bg-slate-950/92 flex items-center justify-center p-4 select-none"
         >
-          {/* Contador superior */}
           {galleryPhotos.length > 1 && (
             <div className="absolute top-4 left-4 bg-white/15 text-white text-xs font-extrabold px-3.5 py-2 rounded-full backdrop-blur-xs z-20">
               Foto {lightboxIndex + 1} de {galleryPhotos.length}
             </div>
           )}
 
-          {/* Botão Fechar */}
           <button
             type="button"
             onClick={() => setLightboxIndex(null)}
@@ -1220,7 +1231,6 @@ export function BusinessProfileClient({
             <X className="w-6 h-6" />
           </button>
 
-          {/* Setas Anterior e Próxima sempre visíveis no celular e desktop */}
           {galleryPhotos.length > 1 && (
             <>
               <button
