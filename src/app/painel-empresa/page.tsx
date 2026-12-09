@@ -138,6 +138,16 @@ function formatPlanPrice(plan: ExtendedPlanDoc): string {
   });
 }
 
+function stripUndefinedFields<T extends Record<string, unknown>>(obj: T): T {
+  const result: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(obj)) {
+    if (v !== undefined) {
+      result[k] = v;
+    }
+  }
+  return result as T;
+}
+
 function BusinessDashboardContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -994,9 +1004,52 @@ Aguardo o retorno da equipe para ativar nossa página!`;
 
       const finalCouponActive = canUseCoupon ? couponActive : false;
 
+      // Mantém o ownerId original da empresa (ou o UID do usuário logado se não houver)
       const effectiveOwnerId = businessOwnerId || user.uid;
 
-      const payload = {
+      const cleanHours: BusinessHours = {
+        enabled: Boolean(businessHours?.enabled),
+        is24h: Boolean(businessHours?.is24h),
+        days: {
+          dom: {
+            open: Boolean(businessHours?.days?.dom?.open),
+            start: businessHours?.days?.dom?.start || "08:00",
+            end: businessHours?.days?.dom?.end || "18:00",
+          },
+          seg: {
+            open: Boolean(businessHours?.days?.seg?.open),
+            start: businessHours?.days?.seg?.start || "08:00",
+            end: businessHours?.days?.seg?.end || "18:00",
+          },
+          ter: {
+            open: Boolean(businessHours?.days?.ter?.open),
+            start: businessHours?.days?.ter?.start || "08:00",
+            end: businessHours?.days?.ter?.end || "18:00",
+          },
+          qua: {
+            open: Boolean(businessHours?.days?.qua?.open),
+            start: businessHours?.days?.qua?.start || "08:00",
+            end: businessHours?.days?.qua?.end || "18:00",
+          },
+          qui: {
+            open: Boolean(businessHours?.days?.qui?.open),
+            start: businessHours?.days?.qui?.start || "08:00",
+            end: businessHours?.days?.qui?.end || "18:00",
+          },
+          sex: {
+            open: Boolean(businessHours?.days?.sex?.open),
+            start: businessHours?.days?.sex?.start || "08:00",
+            end: businessHours?.days?.sex?.end || "18:00",
+          },
+          sab: {
+            open: Boolean(businessHours?.days?.sab?.open),
+            start: businessHours?.days?.sab?.start || "08:00",
+            end: businessHours?.days?.sab?.end || "18:00",
+          },
+        },
+      };
+
+      const editablePayload = stripUndefinedFields({
         ownerId: effectiveOwnerId,
         name: name.trim(),
         category: category.trim(),
@@ -1007,45 +1060,57 @@ Aguardo o retorno da equipe para ativar nossa página!`;
         neighborhood: neighborhood.trim(),
         address: address.trim(),
         googleMapsUrl: googleMapsUrl.trim(),
-        showAddressOnSite,
+        showAddressOnSite: Boolean(showAddressOnSite),
         whatsapp: whatsapp.replace(/\D/g, ""),
         instagram: instagram.trim(),
         website: website.trim(),
-        logoUrl,
-        showcaseUrl,
-        coverUrl,
-        gallery: gallery.slice(0, finalMaxPhotos),
-        businessHours,
-        maxCategories: finalMaxCategories,
-        maxPhotos: finalMaxPhotos,
-        maxVideos,
+        logoUrl: logoUrl || "",
+        showcaseUrl: showcaseUrl || "",
+        coverUrl: coverUrl || "",
+        gallery: (gallery || []).slice(0, finalMaxPhotos),
+        businessHours: cleanHours,
         youtubeHorizontal: maxVideos >= 1 ? youtubeHorizontal.trim() : "",
         youtubeVerticals: verticalVideos,
-        isExperienceApproved: nextExperienceApproved,
         acceptedTerms: true,
         acceptedTermsAt: Date.now(),
         coupon: {
-          active: finalCouponActive,
+          active: Boolean(finalCouponActive),
           title: couponTitle.trim(),
           code: couponCode.trim().toUpperCase(),
           rules: couponRules.trim(),
         },
-      };
+      });
+
+      // Apenas o Master altera limites administrativos e isExperienceApproved no salvamento
+      const fullPayload = isMasterUser
+        ? stripUndefinedFields({
+            ...editablePayload,
+            maxCategories: finalMaxCategories,
+            maxPhotos: finalMaxPhotos,
+            maxVideos,
+            isExperienceApproved: nextExperienceApproved,
+          })
+        : editablePayload;
 
       let savedDocId = businessId;
 
       if (businessId && !isCreatingNewAd) {
-        await updateDoc(doc(db, "businesses", businessId), payload);
+        await updateDoc(doc(db, "businesses", businessId), fullPayload);
       } else {
         const uniqueSuffix = `${user.uid.slice(0, 4)}-${Date.now().toString(36).slice(-4)}`;
         const newSlug = `${createSlug(name || "empresa")}-${uniqueSuffix}`;
         await setDoc(doc(db, "businesses", newSlug), {
-          ...payload,
+          ...fullPayload,
+          id: newSlug,
           slug: newSlug,
           planId: "gratis",
           planName: "Grátis",
           showCouponOnCard: false,
           allowExternalLinks: false,
+          maxCategories: 1,
+          maxPhotos: freePlanMaxPhotos,
+          maxVideos: 0,
+          isExperienceApproved: false,
           lat: null,
           lng: null,
           isVerified: true,
@@ -1066,11 +1131,13 @@ Aguardo o retorno da equipe para ativar nossa página!`;
       setIsEditingExtraCategories(false);
 
       if (savedDocId) {
-        if (isAdminSupportMode) {
-          await loadAdminTargetBusiness(savedDocId);
-        } else {
-          await loadUserBusinesses(user.uid, savedDocId);
-        }
+        setUserBusinesses((prev) =>
+          prev.map((item) =>
+            item.id === savedDocId
+              ? ({ ...item, ...fullPayload } as ExtendedBusinessDoc)
+              : item
+          )
+        );
       }
 
       if (afterSaveAction) {
@@ -1087,9 +1154,13 @@ Aguardo o retorno da equipe para ativar nossa página!`;
         setShowSavedSuccessModal(true);
       }
     } catch (err: unknown) {
-      console.error(err);
-      const errMsg = err instanceof Error ? err.message : "verifique sua conexão.";
-      alert("Erro ao salvar dados da empresa: " + errMsg);
+      console.error("Erro detalhado ao salvar empresa:", err);
+      const firebaseErr = err as { code?: string; message?: string };
+      const codeInfo = firebaseErr?.code ? `[${firebaseErr.code}] ` : "";
+      const errMsg =
+        firebaseErr?.message ||
+        (err instanceof Error ? err.message : "verifique sua conexão.");
+      alert(`Não foi possível salvar: ${codeInfo}${errMsg}`);
     } finally {
       setSaving(false);
     }
@@ -1916,7 +1987,6 @@ Aguardo o retorno da equipe para ativar nossa página!`;
                     </label>
                     <input
                       type="text"
-                      required
                       value={name}
                       onChange={(e) => {
                         setHasUnsavedChanges(true);
@@ -2192,7 +2262,6 @@ Aguardo o retorno da equipe para ativar nossa página!`;
                     <input
                       type="tel"
                       inputMode="numeric"
-                      required
                       maxLength={11}
                       value={whatsapp}
                       onChange={(e) => {
@@ -2234,7 +2303,6 @@ Aguardo o retorno da equipe para ativar nossa página!`;
                     </label>
                     <input
                       type="text"
-                      required
                       value={neighborhood}
                       onChange={(e) => {
                         setHasUnsavedChanges(true);
@@ -2251,7 +2319,6 @@ Aguardo o retorno da equipe para ativar nossa página!`;
                     </label>
                     <input
                       type="text"
-                      required
                       value={address}
                       onChange={(e) => {
                         setHasUnsavedChanges(true);
@@ -2387,7 +2454,6 @@ Aguardo o retorno da equipe para ativar nossa página!`;
                     </label>
                     <textarea
                       rows={4}
-                      required
                       value={description}
                       onChange={(e) => {
                         setHasUnsavedChanges(true);
@@ -3055,7 +3121,6 @@ Aguardo o retorno da equipe para ativar nossa página!`;
                           </label>
                           <input
                             type="text"
-                            required={couponActive}
                             value={couponTitle}
                             onChange={(e) => {
                               setHasUnsavedChanges(true);
@@ -3071,7 +3136,6 @@ Aguardo o retorno da equipe para ativar nossa página!`;
                           </label>
                           <input
                             type="text"
-                            required={couponActive}
                             value={couponCode}
                             onChange={(e) => {
                               setHasUnsavedChanges(true);
