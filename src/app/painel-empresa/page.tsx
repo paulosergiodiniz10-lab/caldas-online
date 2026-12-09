@@ -5,7 +5,6 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   signInWithEmailAndPassword,
-  createUserWithEmailAndPassword,
   sendPasswordResetEmail,
   onAuthStateChanged,
   signOut,
@@ -66,6 +65,7 @@ import {
   Megaphone,
   FileEdit,
   Copy,
+  Check,
   Plus,
   FolderKanban,
   Edit3,
@@ -145,16 +145,25 @@ function BusinessDashboardContent() {
 
   const [user, setUser] = useState<User | null>(null);
   const [loadingAuth, setLoadingAuth] = useState(true);
-  const [isRegisterMode, setIsRegisterMode] = useState(false);
   const [isForgotMode, setIsForgotMode] = useState(false);
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [registerCompanyName, setRegisterCompanyName] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [authError, setAuthError] = useState("");
   const [authSuccess, setAuthSuccess] = useState("");
   const [submittingAuth, setSubmittingAuth] = useState(false);
+
+  // Modal de Solicitação de Cadastro via WhatsApp (Fluxo Assistido)
+  const [showLeadModal, setShowLeadModal] = useState(false);
+  const [leadContactName, setLeadContactName] = useState("");
+  const [leadCompanyName, setLeadCompanyName] = useState("");
+  const [leadCategory, setLeadCategory] = useState("");
+  const [leadEmail, setLeadEmail] = useState("");
+  const [leadWhatsapp, setLeadWhatsapp] = useState("");
+  const [leadError, setLeadError] = useState("");
+  const [leadSubmittedText, setLeadSubmittedText] = useState("");
+  const [copiedLeadText, setCopiedLeadText] = useState(false);
 
   // Aba principal (Editar Página vs Planos & Visibilidade) e Etapa interna da Ficha
   const [panelTab, setPanelTab] = useState<"edit" | "plans">("edit");
@@ -719,58 +728,6 @@ function BusinessDashboardContent() {
       if (isForgotMode) {
         await sendPasswordResetEmail(auth, email);
         setAuthSuccess("E-mail de recuperação enviado! Verifique sua caixa de entrada.");
-      } else if (isRegisterMode) {
-        if (!registerCompanyName.trim()) {
-          setAuthError("Por favor, informe o nome da sua empresa.");
-          setSubmittingAuth(false);
-          return;
-        }
-        const cred = await createUserWithEmailAndPassword(auth, email, password);
-        const slug = `${createSlug(registerCompanyName)}-${cred.user.uid.slice(0, 5)}`;
-        const initialPayload: ExtendedBusinessDoc = {
-          id: slug,
-          ownerId: cred.user.uid,
-          name: registerCompanyName.trim(),
-          slug,
-          category: "",
-          categories: [],
-          subcategory: "",
-          description: "",
-          cep: "",
-          neighborhood: "",
-          address: "",
-          googleMapsUrl: "",
-          showAddressOnSite: true,
-          allowExternalLinks: false,
-          lat: null,
-          lng: null,
-          whatsapp: "",
-          logoUrl: "",
-          showcaseUrl: "",
-          coverUrl: "",
-          gallery: [],
-          businessHours: DEFAULT_BUSINESS_HOURS,
-          planId: "gratis",
-          planName: "Grátis",
-          showCouponOnCard: false,
-          maxCategories: 1,
-          maxPhotos: freePlanMaxPhotos,
-          maxVideos: 0,
-          youtubeHorizontal: "",
-          youtubeVerticals: [],
-          coupon: { active: false, title: "", code: "", rules: "" },
-          isVerified: true,
-          isExperienceApproved: false,
-          isFeatured: false,
-          isApproved: false,
-          acceptedTerms: false,
-          viewsCount: 0,
-          whatsappClicks: 0,
-          createdAt: Date.now(),
-        };
-        await setDoc(doc(db, "businesses", slug), initialPayload);
-        setUserBusinesses([initialPayload]);
-        applyBusinessToForm(initialPayload);
       } else {
         await signInWithEmailAndPassword(auth, email, password);
       }
@@ -778,14 +735,72 @@ function BusinessDashboardContent() {
       if (isForgotMode) {
         setAuthError("Não foi possível enviar o e-mail. Verifique se o endereço está correto.");
       } else {
-        setAuthError(
-          isRegisterMode
-            ? "Erro ao cadastrar. E-mail já em uso ou senha com menos de 6 caracteres."
-            : "E-mail ou senha incorretos."
-        );
+        setAuthError("E-mail ou senha incorretos.");
       }
     } finally {
       setSubmittingAuth(false);
+    }
+  };
+
+  // DISPARA SOLICITAÇÃO DE CADASTRO ASSISTIDO DIRETO PARA O WHATSAPP DA EQUIPE
+  const handleOpenLeadModal = () => {
+    setLeadContactName("");
+    setLeadCompanyName("");
+    setLeadCategory("");
+    setLeadEmail("");
+    setLeadWhatsapp("");
+    setLeadError("");
+    setLeadSubmittedText("");
+    setCopiedLeadText(false);
+    setShowLeadModal(true);
+  };
+
+  const handleLeadRequestSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    setLeadError("");
+
+    const cleanContact = leadContactName.trim();
+    const cleanCompany = leadCompanyName.trim();
+    const cleanCat = leadCategory.trim();
+    const cleanEmail = leadEmail.trim();
+    const cleanWa = leadWhatsapp.replace(/\D/g, "");
+
+    if (!cleanContact || !cleanCompany || !cleanCat || !cleanEmail || cleanWa.length < 10) {
+      setLeadError(
+        "Preencha todos os campos obrigatórios (Seu Nome, Empresa, Segmento, E-mail e WhatsApp com DDD)."
+      );
+      return;
+    }
+
+    const catLabel = getCategoryNameBySlug(cleanCat);
+    const masterPhone = (settings.masterWhatsApp || "5564993049090").replace(/\D/g, "");
+
+    const msg = `Olá! Quero cadastrar minha empresa no guia *Caldas Novas Online*:
+
+👤 *Responsável:* ${cleanContact}
+🏢 *Empresa:* ${cleanCompany}
+📂 *Segmento:* ${catLabel}
+📧 *E-mail:* ${cleanEmail}
+📱 *WhatsApp:* ${cleanWa}
+
+Aguardo o retorno da equipe para ativar nossa página!`;
+
+    const waUrl = `https://wa.me/${masterPhone}?text=${encodeURIComponent(msg)}`;
+    setLeadSubmittedText(msg);
+
+    if (typeof window !== "undefined") {
+      window.open(waUrl, "_blank", "noopener,noreferrer");
+    }
+  };
+
+  const handleCopyLeadMessage = async () => {
+    if (!leadSubmittedText) return;
+    try {
+      await navigator.clipboard.writeText(leadSubmittedText);
+      setCopiedLeadText(true);
+      setTimeout(() => setCopiedLeadText(false), 3000);
+    } catch {
+      alert(leadSubmittedText);
     }
   };
 
@@ -1116,7 +1131,9 @@ function BusinessDashboardContent() {
     );
   }
 
-  // TELA DE LOGIN / CADASTRO / ESQUECI SENHA
+  const cleanMasterPhone = (settings.masterWhatsApp || "5564993049090").replace(/\D/g, "");
+
+  // TELA DE LOGIN / RECUPERAR SENHA + BOTÃO DE SOLICITAR CADASTRO NO WHATSAPP
   if (!user) {
     return (
       <div className="min-h-screen flex flex-col">
@@ -1127,37 +1144,15 @@ function BusinessDashboardContent() {
               <Store className="w-6 h-6" />
             </div>
             <h1 className="text-2xl font-black text-slate-900">
-              {isForgotMode
-                ? "Recuperar Senha"
-                : isRegisterMode
-                ? "Cadastrar Minha Empresa"
-                : "Área da Empresa"}
+              {isForgotMode ? "Recuperar Senha" : "Área da Empresa"}
             </h1>
             <p className="text-sm text-slate-500 mt-1">
               {isForgotMode
                 ? "Digite seu e-mail cadastrado para receber o link de redefinição."
-                : isRegisterMode
-                ? "Crie sua conta e gerencie uma ou várias empresas/anúncios no mesmo acesso."
                 : "Acesse sua conta para gerenciar seus anúncios no Caldas Novas Online."}
             </p>
 
             <form onSubmit={handleAuthSubmit} className="mt-6 space-y-4">
-              {isRegisterMode && (
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    Nome da Primeira Empresa *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={registerCompanyName}
-                    onChange={(e) => setRegisterCompanyName(e.target.value)}
-                    placeholder="Ex: Hotel Caldas Plaza"
-                    className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm"
-                  />
-                </div>
-              )}
-
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1">
                   Seu E-mail *
@@ -1176,21 +1171,19 @@ function BusinessDashboardContent() {
                 <div>
                   <div className="flex items-center justify-between mb-1">
                     <label className="block text-xs font-bold text-slate-700">
-                      Senha (mínimo 6 caracteres) *
+                      Senha *
                     </label>
-                    {!isRegisterMode && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setIsForgotMode(true);
-                          setAuthError("");
-                          setAuthSuccess("");
-                        }}
-                        className="text-xs font-bold text-[#0A4D9C] hover:underline"
-                      >
-                        Esqueci a senha?
-                      </button>
-                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsForgotMode(true);
+                        setAuthError("");
+                        setAuthSuccess("");
+                      }}
+                      className="text-xs font-bold text-[#0A4D9C] hover:underline cursor-pointer"
+                    >
+                      Esqueci a senha?
+                    </button>
                   </div>
                   <div className="relative">
                     <input
@@ -1205,7 +1198,7 @@ function BusinessDashboardContent() {
                     <button
                       type="button"
                       onClick={() => setShowPassword(!showPassword)}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
                       title={showPassword ? "Ocultar senha" : "Mostrar senha"}
                     >
                       {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -1229,18 +1222,14 @@ function BusinessDashboardContent() {
               <button
                 type="submit"
                 disabled={submittingAuth}
-                className="w-full bg-[#0A4D9C] hover:bg-[#062F63] text-white font-extrabold text-sm py-3 rounded-xl transition flex items-center justify-center gap-2"
+                className="w-full bg-[#0A4D9C] hover:bg-[#062F63] text-white font-extrabold text-sm py-3 rounded-xl transition flex items-center justify-center gap-2 cursor-pointer"
               >
                 {submittingAuth && <Loader2 className="w-4 h-4 animate-spin" />}
-                {isForgotMode
-                  ? "Enviar E-mail de Recuperação"
-                  : isRegisterMode
-                  ? "Criar Conta e Empresa"
-                  : "Entrar no Painel"}
+                {isForgotMode ? "Enviar E-mail de Recuperação" : "Entrar no Painel"}
               </button>
             </form>
 
-            <div className="mt-5 pt-4 border-t border-slate-100 text-center space-y-2">
+            <div className="mt-5 pt-4 border-t border-slate-100 text-center space-y-2.5">
               {isForgotMode ? (
                 <button
                   type="button"
@@ -1249,34 +1238,220 @@ function BusinessDashboardContent() {
                     setAuthError("");
                     setAuthSuccess("");
                   }}
-                  className="text-xs font-bold text-[#0A4D9C] hover:underline block w-full"
+                  className="text-xs font-bold text-[#0A4D9C] hover:underline block w-full cursor-pointer"
                 >
                   Voltar para o Login
                 </button>
               ) : (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsRegisterMode(!isRegisterMode);
-                    setAuthError("");
-                    setAuthSuccess("");
-                  }}
-                  className="text-xs font-bold text-[#0A4D9C] hover:underline block w-full"
-                >
-                  {isRegisterMode
-                    ? "Já tem cadastro? Fazer login"
-                    : "Ainda não tem conta? Cadastre sua empresa"}
-                </button>
+                <>
+                  <p className="text-xs text-slate-500">
+                    Ainda não tem conta no guia?
+                  </p>
+                  <button
+                    type="button"
+                    onClick={handleOpenLeadModal}
+                    className="w-full bg-[#1DB954] hover:bg-[#18a349] text-white font-extrabold text-xs sm:text-sm py-3 px-4 rounded-xl shadow-sm inline-flex items-center justify-center gap-2 transition cursor-pointer"
+                  >
+                    <MessageCircle className="w-4 h-4 fill-white" />
+                    Cadastre sua empresa (Rápido no WhatsApp)
+                  </button>
+                </>
               )}
             </div>
           </div>
         </main>
+
+        {/* POP-UP RÁPIDO: SOLICITAR CADASTRO ASSISTIDO VIA WHATSAPP */}
+        {showLeadModal && (
+          <div
+            onClick={() => setShowLeadModal(false)}
+            className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto"
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="bg-white rounded-3xl max-w-md w-full p-6 sm:p-7 shadow-2xl border border-slate-100 relative space-y-4 my-auto"
+            >
+              <button
+                type="button"
+                onClick={() => setShowLeadModal(false)}
+                aria-label="Fechar"
+                className="absolute top-4 right-4 text-slate-400 hover:text-slate-700 p-1.5 rounded-full cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+
+              {leadSubmittedText ? (
+                <div className="space-y-4 text-center">
+                  <div className="w-14 h-14 rounded-2xl bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto">
+                    <CheckCircle2 className="w-8 h-8" />
+                  </div>
+
+                  <h3 className="text-xl font-black text-slate-900">
+                    Solicitação Pronta!
+                  </h3>
+
+                  <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                    Enviamos os dados da <strong>{leadCompanyName}</strong> para nossa equipe no WhatsApp fazer a ativação da sua página no <strong>Caldas Novas Online</strong>.
+                  </p>
+
+                  <div className="space-y-2.5 pt-1">
+                    <a
+                      href={`https://wa.me/${cleanMasterPhone}?text=${encodeURIComponent(
+                        leadSubmittedText
+                      )}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="w-full bg-[#1DB954] hover:bg-[#18a349] text-white font-extrabold text-xs sm:text-sm py-3.5 px-5 rounded-2xl shadow-md inline-flex items-center justify-center gap-2 transition"
+                    >
+                      <MessageCircle className="w-5 h-5 fill-white" />
+                      Abrir WhatsApp Novamente
+                    </a>
+
+                    <button
+                      type="button"
+                      onClick={handleCopyLeadMessage}
+                      className="w-full bg-slate-100 hover:bg-slate-200 text-slate-800 font-extrabold text-xs py-3 px-4 rounded-xl inline-flex items-center justify-center gap-1.5 transition cursor-pointer"
+                    >
+                      {copiedLeadText ? (
+                        <>
+                          <Check className="w-4 h-4 text-emerald-600" />
+                          <span className="text-emerald-700">Dados Copiados!</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="w-4 h-4" />
+                          <span>Copiar Mensagem</span>
+                        </>
+                      )}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setShowLeadModal(false)}
+                      className="w-full text-xs font-bold text-slate-500 hover:text-slate-800 py-2 cursor-pointer"
+                    >
+                      Fechar
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <>
+                  <div className="space-y-1">
+                    <span className="inline-flex items-center gap-1 bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px] font-black uppercase px-2.5 py-0.5 rounded-full">
+                      <Sparkles className="w-3 h-3" /> Cadastro Assistido Grátis
+                    </span>
+                    <h2 className="text-xl font-black text-slate-900">
+                      Nossa equipe cadastra pra você!
+                    </h2>
+                    <p className="text-xs text-slate-500 leading-relaxed">
+                      Preencha os 5 dados básicos abaixo. Nossa equipe prepara a página da sua empresa e te envia o acesso pelo WhatsApp.
+                    </p>
+                  </div>
+
+                  <form onSubmit={handleLeadRequestSubmit} className="space-y-3">
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">
+                        Seu Nome *
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={leadContactName}
+                        onChange={(e) => setLeadContactName(e.target.value)}
+                        placeholder="Ex: João Silva"
+                        className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">
+                        Nome da Empresa *
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={leadCompanyName}
+                        onChange={(e) => setLeadCompanyName(e.target.value)}
+                        placeholder="Ex: Pizzaria Sabor das Águas"
+                        className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">
+                        Segmento / Categoria *
+                      </label>
+                      <select
+                        required
+                        value={leadCategory}
+                        onChange={(e) => setLeadCategory(e.target.value)}
+                        className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm bg-white"
+                      >
+                        <option value="">👇 Escolha o segmento...</option>
+                        {categories.map((cat) => (
+                          <option key={cat.id} value={cat.slug || cat.id}>
+                            {cat.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">
+                        Seu E-mail *
+                      </label>
+                      <input
+                        type="email"
+                        required
+                        value={leadEmail}
+                        onChange={(e) => setLeadEmail(e.target.value)}
+                        placeholder="contato@suaempresa.com.br"
+                        className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">
+                        WhatsApp com DDD (somente números) *
+                      </label>
+                      <input
+                        type="tel"
+                        inputMode="numeric"
+                        required
+                        maxLength={11}
+                        value={leadWhatsapp}
+                        onChange={(e) =>
+                          setLeadWhatsapp(e.target.value.replace(/\D/g, ""))
+                        }
+                        placeholder="Cel: 64999999999 | Fixo: 6434530000"
+                        className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm"
+                      />
+                    </div>
+
+                    {leadError && (
+                      <p className="text-xs font-semibold text-red-600 bg-red-50 p-3 rounded-xl">
+                        {leadError}
+                      </p>
+                    )}
+
+                    <button
+                      type="submit"
+                      className="w-full bg-[#1DB954] hover:bg-[#18a349] text-white font-extrabold text-xs sm:text-sm py-3.5 px-5 rounded-2xl shadow-md inline-flex items-center justify-center gap-2 transition cursor-pointer"
+                    >
+                      <MessageCircle className="w-5 h-5 fill-white" />
+                      Enviar para Equipe no WhatsApp
+                    </button>
+                  </form>
+                </>
+              )}
+            </div>
+          </div>
+        )}
+
         <Footer settings={settings} />
       </div>
     );
   }
-
-  const cleanMasterPhone = (settings.masterWhatsApp || "5564993049090").replace(/\D/g, "");
 
   const mediaHelpWaUrl = `https://wa.me/${cleanMasterPhone}?text=${encodeURIComponent(
     `Olá! Preciso de ajuda para criar ou cadastrar as imagens e vídeos da empresa *${
