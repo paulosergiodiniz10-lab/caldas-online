@@ -62,12 +62,28 @@ interface BusinessProfileClientProps {
   initialSettings?: SiteSettings;
 }
 
-function getYoutubeEmbedUrl(url: string): string | null {
+function getVideoEmbedUrl(url: string): string | null {
   if (!url) return null;
-  const match = url.match(
+  const cleanUrl = url.trim();
+
+  const ytMatch = cleanUrl.match(
     /(?:youtu\.be\/|youtube\.com\/(?:watch\?v=|embed\/|shorts\/|v\/))([a-zA-Z0-9_-]{11})/
   );
-  return match ? `https://www.youtube.com/embed/${match[1]}` : null;
+  if (ytMatch) {
+    return `https://www.youtube.com/embed/${ytMatch[1]}`;
+  }
+
+  const igMatch = cleanUrl.match(
+    /(?:https?:\/\/)?(?:www\.)?instagram\.com\/(reel|reels|p|tv)\/([a-zA-Z0-9_-]+)/i
+  );
+  if (igMatch) {
+    const rawKind = igMatch[1].toLowerCase();
+    const kind = rawKind === "reels" ? "reel" : rawKind;
+    const code = igMatch[2];
+    return `https://www.instagram.com/${kind}/${code}/embed/`;
+  }
+
+  return null;
 }
 
 function wrapCanvasText(
@@ -643,14 +659,14 @@ export function BusinessProfileClient({
   const allowedVideos = business.maxVideos ?? 0;
   const horizontalEmbed =
     allowedVideos >= 1 && business.youtubeHorizontal
-      ? getYoutubeEmbedUrl(business.youtubeHorizontal)
+      ? getVideoEmbedUrl(business.youtubeHorizontal)
       : null;
 
   const verticalEmbeds =
     allowedVideos > 1 && Array.isArray(business.youtubeVerticals)
       ? business.youtubeVerticals
           .slice(0, allowedVideos - 1)
-          .map((url) => getYoutubeEmbedUrl(url))
+          .map((url) => getVideoEmbedUrl(url))
           .filter((u): u is string => Boolean(u))
       : [];
 
@@ -1101,7 +1117,7 @@ export function BusinessProfileClient({
           </div>
         )}
 
-        {/* VÍDEOS DO YOUTUBE (ASSINANTES) */}
+        {/* VÍDEOS DO YOUTUBE OU INSTAGRAM (ASSINANTES) */}
         {(horizontalEmbed || verticalEmbeds.length > 0) && (
           <div className="bg-white rounded-3xl p-5 sm:p-7 shadow-sm border border-slate-200/80 space-y-5">
             <h2 className="text-lg font-black text-slate-900">Vídeos</h2>
