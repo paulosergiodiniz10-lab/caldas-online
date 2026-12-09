@@ -84,6 +84,7 @@ const LEGACY_DEFAULT_DESCRIPTION =
 type ExtendedBusinessDoc = Business & {
   id: string;
   cep?: string;
+  city?: string;
   googleMapsUrl?: string;
   showAddressOnSite?: boolean;
   allowExternalLinks?: boolean;
@@ -232,6 +233,7 @@ function BusinessDashboardContent() {
   const [subcategory, setSubcategory] = useState("");
   const [description, setDescription] = useState("");
   const [cep, setCep] = useState("");
+  const [city, setCity] = useState("Caldas Novas - GO");
   const [neighborhood, setNeighborhood] = useState("");
   const [address, setAddress] = useState("");
   const [googleMapsUrl, setGoogleMapsUrl] = useState("");
@@ -363,6 +365,7 @@ function BusinessDashboardContent() {
     const rawDesc = (data.description || "").trim();
     setDescription(rawDesc === LEGACY_DEFAULT_DESCRIPTION ? "" : rawDesc);
     setCep(formatCep(data.cep || ""));
+    setCity(data.city || "Caldas Novas - GO");
     setNeighborhood(data.neighborhood || "");
     setAddress(data.address || "");
     setGoogleMapsUrl(data.googleMapsUrl || "");
@@ -437,6 +440,7 @@ function BusinessDashboardContent() {
     setSubcategory("");
     setDescription("");
     setCep("");
+    setCity("Caldas Novas - GO");
     setNeighborhood("");
     setAddress("");
     setGoogleMapsUrl("");
@@ -682,6 +686,9 @@ function BusinessDashboardContent() {
         const res = await fetch(`https://viacep.com.br/ws/${cleanCep}/json/`);
         const data = await res.json();
         if (!data.erro) {
+          if (data.localidade) {
+            setCity(data.uf ? `${data.localidade} - ${data.uf}` : data.localidade);
+          }
           if (data.bairro) setNeighborhood(data.bairro);
           if (data.logradouro && !address.trim()) {
             setAddress(`${data.logradouro}, `);
@@ -1004,7 +1011,6 @@ Aguardo o retorno da equipe para ativar nossa página!`;
 
       const finalCouponActive = canUseCoupon ? couponActive : false;
 
-      // Mantém o ownerId original da empresa (ou o UID do usuário logado se não houver)
       const effectiveOwnerId = businessOwnerId || user.uid;
 
       const cleanHours: BusinessHours = {
@@ -1057,6 +1063,7 @@ Aguardo o retorno da equipe para ativar nossa página!`;
         subcategory: subcategory.trim(),
         description: description.trim(),
         cep: formatCep(cep),
+        city: (city || "Caldas Novas - GO").trim(),
         neighborhood: neighborhood.trim(),
         address: address.trim(),
         googleMapsUrl: googleMapsUrl.trim(),
@@ -1081,7 +1088,6 @@ Aguardo o retorno da equipe para ativar nossa página!`;
         },
       });
 
-      // Apenas o Master altera limites administrativos e isExperienceApproved no salvamento
       const fullPayload = isMasterUser
         ? stripUndefinedFields({
             ...editablePayload,
@@ -2293,6 +2299,22 @@ Aguardo o retorno da equipe para ativar nossa página!`;
                       maxLength={9}
                       onChange={(e) => handleCepChange(e.target.value)}
                       placeholder="75681-648"
+                      className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">
+                      Cidade / UF *
+                    </label>
+                    <input
+                      type="text"
+                      value={city}
+                      onChange={(e) => {
+                        setHasUnsavedChanges(true);
+                        setCity(e.target.value);
+                      }}
+                      placeholder="Ex: Caldas Novas - GO"
                       className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm"
                     />
                   </div>
