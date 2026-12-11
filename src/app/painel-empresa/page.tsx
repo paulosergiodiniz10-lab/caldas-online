@@ -385,7 +385,7 @@ function BusinessDashboardContent() {
     setShowcaseUrl(data.showcaseUrl || "");
     setCoverUrl(data.coverUrl || "");
     setGallery(data.gallery || []);
-    setMaxPhotos(data.maxPhotos ?? freePlanMaxPhotos);
+    setMaxPhotos(data.maxPhotos ?? 0);
     setMaxVideos(data.maxVideos ?? 0);
     setIsApproved(Boolean(data.isApproved));
     setIsExperienceApproved(Boolean(data.isExperienceApproved));
@@ -999,7 +999,7 @@ Aguardo o retorno da equipe para ativar nossa página!`;
         .filter(Boolean)
         .slice(0, allowedVerticalCount);
 
-      const finalMaxPhotos = Math.max(1, maxPhotos || freePlanMaxPhotos);
+      const finalMaxPhotos = Math.max(0, Number(maxPhotos) || 0);
       const finalMaxCategories = Math.max(1, maxCategories || 1);
       const allSelectedCategories = category.trim()
         ? Array.from(
@@ -2732,7 +2732,7 @@ Aguardo o retorno da equipe para ativar nossa página!`;
                     <div className="flex items-center gap-2">
                       <ImageIcon className="w-5 h-5 text-purple-600" />
                       <h2 className="font-extrabold text-slate-900">
-                        3. Logo, Foto Vitrine, Banner Capa e Galeria ({gallery.length}/{maxPhotos} fotos)
+                        3. Logo, Foto Vitrine, Banner Capa e Galeria ({gallery.length}/{maxPhotos} fotos do plano)
                       </h2>
                     </div>
                     <span className="text-[11px] font-bold bg-emerald-50 text-emerald-800 px-2.5 py-1 rounded-lg">
@@ -2919,14 +2919,28 @@ Aguardo o retorno da equipe para ativar nossa página!`;
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                       <div className="space-y-0.5">
                         <p className="text-xs font-bold text-slate-700">
-                          Fotos da Galeria ({gallery.length} de {maxPhotos} utilizadas)
+                          Fotos da Galeria ({gallery.length} de {maxPhotos} fotos do plano)
                         </p>
                         <p className="text-[11px] text-slate-500">
                           🤖 Melhor no GPT: <strong>Quadrada (1:1 • 1024×1024px)</strong> ou <strong>Vertical (2:3 • 1024×1536px)</strong> — aceita também fotos diretas do celular
                         </p>
                       </div>
 
-                      {gallery.length < maxPhotos ? (
+                      {maxPhotos <= 0 ? (
+                        <a
+                          href={`https://wa.me/${cleanMasterPhone}?text=${encodeURIComponent(
+                            `Olá! Sou da empresa *${
+                              name || "cadastrada"
+                            }* (Plano *${currentPlanLabel}*) no Caldas Novas Online e gostaria de liberar fotos na galeria.`
+                          )}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1.5 text-xs font-extrabold bg-[#1DB954] hover:bg-[#18a349] text-white px-3.5 py-2 rounded-xl shadow-xs shrink-0 self-start sm:self-auto transition"
+                        >
+                          <MessageCircle className="w-3.5 h-3.5 fill-white" />
+                          Falar no WhatsApp para Liberar Fotos
+                        </a>
+                      ) : gallery.length < maxPhotos ? (
                         <label className="inline-flex items-center gap-1.5 text-xs font-extrabold bg-[#0A4D9C] hover:bg-[#062F63] text-white px-3.5 py-2 rounded-xl cursor-pointer shrink-0 self-start sm:self-auto">
                           {uploadingGallery ? (
                             <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -2951,6 +2965,12 @@ Aguardo o retorno da equipe para ativar nossa página!`;
                         </button>
                       )}
                     </div>
+
+                    {maxPhotos <= 0 && (
+                      <div className="rounded-xl border border-amber-200 bg-amber-50/80 px-3.5 py-2.5 text-xs text-amber-950">
+                        Seu plano atual (<strong>{currentPlanLabel}</strong>) possui <strong>0 fotos da galeria</strong> liberadas. Clique em <strong>Falar no WhatsApp para Liberar Fotos</strong> para ativar um pacote com fotos.
+                      </div>
+                    )}
 
                     {gallery.length > 0 && (
                       <div className="grid grid-cols-2 sm:grid-cols-6 gap-3">
