@@ -732,8 +732,8 @@ Você pode acessar para completar seus dados, fotos e horários (e se quiser tro
       planId: chosenPlan.id,
       planName: chosenPlan.name,
       maxCategories: planMaxCats,
-      maxPhotos: chosenPlan.maxPhotos,
-      maxVideos: chosenPlan.maxVideos,
+      maxPhotos: chosenPlan.maxPhotos ?? 0,
+      maxVideos: chosenPlan.maxVideos ?? 0,
       isFeatured: Boolean(chosenPlan.hasFeaturedHome),
       showCouponOnCard: !isFreePlan,
       allowExternalLinks: !isFreePlan,
@@ -1562,16 +1562,14 @@ Você pode acessar para completar seus dados, fotos e horários (e se quiser tro
   // Opções dinâmicas de Categorias, Fotos e Vídeos espelhadas nos planos do catálogo
   const dynamicCategoryOptions = (() => {
     const map = new Map<number, string>();
-    map.set(1, "1 (Grátis)");
     plans.forEach((p) => {
       const qty = Math.max(1, Number(p.maxCategories) || 1);
       const existing = map.get(qty);
-      if (qty === 1) {
-        map.set(1, "1 (Grátis)");
-      } else {
-        map.set(qty, existing ? `${existing} / ${p.name}` : `${qty} (${p.name})`);
-      }
+      map.set(qty, existing ? `${existing} / ${p.name}` : `${qty} (${p.name})`);
     });
+    if (!map.has(1)) {
+      map.set(1, "1 (Grátis)");
+    }
     return Array.from(map.entries()).sort((a, b) => a[0] - b[0]);
   })();
 
@@ -1579,7 +1577,6 @@ Você pode acessar para completar seus dados, fotos e horários (e se quiser tro
     const map = new Map<number, string>();
     plans.forEach((p) => {
       const qty = Math.max(0, Number(p.maxPhotos) || 0);
-      if (qty === 0) return;
       const existing = map.get(qty);
       map.set(qty, existing ? `${existing} / ${p.name}` : `${qty} (${p.name})`);
     });
@@ -1826,7 +1823,7 @@ Você pode acessar para completar seus dados, fotos e horários (e se quiser tro
                     : "#";
 
                   const freePlanDefaultPhotos =
-                    plans.find((p) => p.id === "gratis")?.maxPhotos ?? 5;
+                    plans.find((p) => p.id === "gratis")?.maxPhotos ?? 0;
                   const rawBizPhotos = biz.maxPhotos ?? freePlanDefaultPhotos;
 
                   const matchedPlan =
@@ -2117,6 +2114,13 @@ Você pode acessar para completar seus dados, fotos e horários (e se quiser tro
                                   {label}
                                 </option>
                               ))}
+                              {!dynamicPhotoOptions.some(
+                                ([q]) => q === currentBizPhotos
+                              ) && (
+                                <option value={currentBizPhotos}>
+                                  {currentBizPhotos} (Personalizado)
+                                </option>
+                              )}
                             </select>
                           </label>
 
@@ -2138,6 +2142,13 @@ Você pode acessar para completar seus dados, fotos e horários (e se quiser tro
                                   {label}
                                 </option>
                               ))}
+                              {!dynamicVideoOptions.some(
+                                ([q]) => q === currentBizVideos
+                              ) && (
+                                <option value={currentBizVideos}>
+                                  {currentBizVideos} (Personalizado)
+                                </option>
+                              )}
                             </select>
                           </label>
 
@@ -3528,7 +3539,7 @@ Você pode acessar para completar seus dados, fotos e horários (e se quiser tro
                     <select
                       value={newBizCategory}
                       onChange={(e) => setNewBizCategory(e.target.value)}
-                      className="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm bg-white"
+                      className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm bg-white"
                     >
                       <option value="">Escolher depois</option>
                       {categories.map((cat) => (
@@ -3546,7 +3557,7 @@ Você pode acessar para completar seus dados, fotos e horários (e se quiser tro
                     <select
                       value={newBizPlanId}
                       onChange={(e) => setNewBizPlanId(e.target.value)}
-                      className="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm bg-white font-bold"
+                      className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm bg-white font-bold"
                     >
                       {plans.map((p) => (
                         <option key={p.id} value={p.id}>
