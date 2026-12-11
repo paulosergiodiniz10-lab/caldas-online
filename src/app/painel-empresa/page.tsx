@@ -259,11 +259,9 @@ function BusinessDashboardContent() {
     DEFAULT_BUSINESS_HOURS
   );
 
-  // Limites controlados pelo Master
+  // Limites controlados pelo Master / Plano
   const [maxCategories, setMaxCategories] = useState(1);
-  const [maxPhotos, setMaxPhotos] = useState(
-    DEFAULT_PLANS.find((p) => p.id === "gratis")?.maxPhotos ?? 5
-  );
+  const [maxPhotos, setMaxPhotos] = useState(0);
   const [maxVideos, setMaxVideos] = useState(0);
   const [viewsCount, setViewsCount] = useState(0);
   const [whatsappClicks, setWhatsappClicks] = useState(0);
@@ -289,18 +287,24 @@ function BusinessDashboardContent() {
     Boolean(user) && (user?.email || "").toLowerCase() === MASTER_EMAIL;
   const isAdminSupportMode = Boolean(isMasterUser && adminEditId);
 
-  const freePlanMaxPhotos =
-    plans.find((p) => p.id === "gratis")?.maxPhotos ?? 5;
+  const freePlanDoc = plans.find((p) => p.id === "gratis");
+  const freePlanMaxPhotos = freePlanDoc?.maxPhotos ?? 0;
 
   const matchedPlanDoc =
     plans.find((p) => p.id === planId) ||
-    plans.find(
-      (p) =>
-        p.maxPhotos === maxPhotos &&
-        p.maxVideos === maxVideos &&
-        (p.maxCategories ?? 1) === maxCategories
-    ) ||
-    plans.find((p) => p.maxPhotos === maxPhotos && p.maxVideos === maxVideos);
+    (planName.trim()
+      ? plans.find(
+          (p) => p.name.toLowerCase().trim() === planName.toLowerCase().trim()
+        )
+      : undefined);
+
+  // Sincroniza o limite de fotos quando o plano vinculado é carregado ou alterado
+  useEffect(() => {
+    if (isCreatingNewAd) return;
+    if (matchedPlanDoc && typeof matchedPlanDoc.maxPhotos === "number") {
+      setMaxPhotos(matchedPlanDoc.maxPhotos);
+    }
+  }, [matchedPlanDoc, isCreatingNewAd]);
 
   const isExplicitlyFree =
     planId === "gratis" ||
@@ -385,7 +389,21 @@ function BusinessDashboardContent() {
     setShowcaseUrl(data.showcaseUrl || "");
     setCoverUrl(data.coverUrl || "");
     setGallery(data.gallery || []);
-    setMaxPhotos(data.maxPhotos ?? 0);
+
+    const linkedPlan =
+      plans.find((p) => p.id === data.planId) ||
+      (data.planName
+        ? plans.find(
+            (p) => p.name.toLowerCase().trim() === data.planName!.toLowerCase().trim()
+          )
+        : undefined);
+
+    const effectiveMaxPhotos =
+      linkedPlan && typeof linkedPlan.maxPhotos === "number"
+        ? linkedPlan.maxPhotos
+        : data.maxPhotos ?? 0;
+
+    setMaxPhotos(effectiveMaxPhotos);
     setMaxVideos(data.maxVideos ?? 0);
     setIsApproved(Boolean(data.isApproved));
     setIsExperienceApproved(Boolean(data.isExperienceApproved));
@@ -1989,7 +2007,7 @@ Aguardo o retorno da equipe para ativar nossa página!`;
               <div className="bg-white rounded-2xl p-5 sm:p-6 shadow-sm border border-slate-100 space-y-5">
                 <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-100">
                   <h2 className="font-extrabold text-slate-900">
-                    1. Informações da Empresa, Categoria e Endereço
+1. Informações da Empresa, Categoria e Endereço
                   </h2>
                   <span className="text-[11px] font-bold text-slate-400">
                     Etapa 1 de 4
@@ -2531,7 +2549,7 @@ Aguardo o retorno da equipe para ativar nossa página!`;
                     <Clock className="w-5 h-5 text-purple-600" />
                     <div>
                       <h2 className="font-extrabold text-slate-900">
-                        2. Horário de Funcionamento
+2. Horário de Funcionamento
                       </h2>
                       <p className="text-[11px] text-slate-500">
                         Mostra no anúncio se a loja está <strong>Aberta agora</strong> ou <strong>Fechada</strong> em tempo real
@@ -2732,7 +2750,7 @@ Aguardo o retorno da equipe para ativar nossa página!`;
                     <div className="flex items-center gap-2">
                       <ImageIcon className="w-5 h-5 text-purple-600" />
                       <h2 className="font-extrabold text-slate-900">
-                        3. Logo, Foto Vitrine, Banner Capa e Galeria ({gallery.length}/{maxPhotos} fotos do plano)
+3. Logo, Foto Vitrine, Banner Capa e Galeria ({gallery.length}/{maxPhotos} fotos do plano)
                       </h2>
                     </div>
                     <span className="text-[11px] font-bold bg-emerald-50 text-emerald-800 px-2.5 py-1 rounded-lg">
@@ -2771,7 +2789,7 @@ Aguardo o retorno da equipe para ativar nossa página!`;
                           )}
                           <div className="space-y-0.5">
                             <p className="text-xs font-extrabold text-slate-900">
-                              1. Logomarca Quadrada *
+1. Logomarca Quadrada *
                             </p>
                             <p className="text-[11px] text-slate-600">
                               Tamanho: <strong>1024×1024px</strong> (1:1)
@@ -2826,7 +2844,7 @@ Aguardo o retorno da equipe para ativar nossa página!`;
                           )}
                           <div className="space-y-0.5">
                             <p className="text-xs font-extrabold text-slate-900">
-                              2. Foto Vitrine (Card) *
+2. Foto Vitrine (Card) *
                             </p>
                             <p className="text-[11px] text-slate-600">
                               Tamanho: <strong>1536×1024px</strong> (3:2)
@@ -2881,7 +2899,7 @@ Aguardo o retorno da equipe para ativar nossa página!`;
                           )}
                           <div className="space-y-0.5">
                             <p className="text-xs font-extrabold text-slate-900">
-                              3. Banner Capa (Topo) *
+3. Banner Capa (Topo) *
                             </p>
                             <p className="text-[11px] text-slate-600">
                               Tamanho: <strong>1200×400px</strong> (3:1)
@@ -3133,7 +3151,7 @@ Aguardo o retorno da equipe para ativar nossa página!`;
                     <div className="flex items-center gap-2">
                       <Ticket className="w-5 h-5 text-[#FF7A00]" />
                       <h2 className="font-extrabold text-slate-900">
-                        4. Cupom de Desconto Exclusivo
+4. Cupom de Desconto Exclusivo
                       </h2>
                       {!canUseCoupon && (
                         <span className="inline-flex items-center gap-1 bg-amber-100 text-amber-900 text-[10px] font-black uppercase px-2.5 py-0.5 rounded-full">
