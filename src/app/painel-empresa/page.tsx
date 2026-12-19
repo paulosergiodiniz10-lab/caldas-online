@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   signInWithEmailAndPassword,
+  createUserWithEmailAndPassword,
   sendPasswordResetEmail,
   onAuthStateChanged,
   signOut,
@@ -75,11 +76,19 @@ import {
   Layers,
   Globe,
   AlertTriangle,
+  UserPlus,
 } from "lucide-react";
 
 const MASTER_EMAIL = "caldasonline10@gmail.com";
 const LEGACY_DEFAULT_DESCRIPTION =
   "Bem-vindo à nossa empresa no Caldas Novas Online!";
+
+const COUPON_EXAMPLES = [
+  "5% OFF no Pix",
+  "10% de desconto na 1ª compra",
+  "1 refrigerante grátis",
+  "Avaliação / Orçamento grátis",
+];
 
 type ExtendedBusinessDoc = Business & {
   id: string;
@@ -89,6 +98,8 @@ type ExtendedBusinessDoc = Business & {
   showAddressOnSite?: boolean;
   allowExternalLinks?: boolean;
   acceptedTerms?: boolean;
+  showProfileButton?: boolean;
+  ownerName?: string;
 };
 
 type ExtendedPlanDoc = PlanDoc & {
@@ -157,6 +168,14 @@ function stripUndefinedFields<T extends Record<string, unknown>>(obj: T): T {
   return result as T;
 }
 
+function formatDatePtBrShort(timestamp: number): string {
+  const d = new Date(timestamp);
+  const dd = String(d.getDate()).padStart(2, "0");
+  const mm = String(d.getMonth() + 1).padStart(2, "0");
+  const yyyy = d.getFullYear();
+  return `${dd}/${mm}/${yyyy}`;
+}
+
 function BusinessDashboardContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -164,8 +183,11 @@ function BusinessDashboardContent() {
 
   const [user, setUser] = useState<User | null>(null);
   const [loadingAuth, setLoadingAuth] = useState(true);
-  const [isForgotMode, setIsForgotMode] = useState(false);
+  const [authMode, setAuthMode] = useState<"login" | "register" | "forgot">(
+    "login"
+  );
 
+  // Login / Recuperar Senha
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -173,20 +195,19 @@ function BusinessDashboardContent() {
   const [authSuccess, setAuthSuccess] = useState("");
   const [submittingAuth, setSubmittingAuth] = useState(false);
 
-  // Modal de Solicitação de Cadastro via WhatsApp (Fluxo Assistido)
-  const [showLeadModal, setShowLeadModal] = useState(false);
-  const [leadContactName, setLeadContactName] = useState("");
-  const [leadCompanyName, setLeadCompanyName] = useState("");
-  const [leadCategory, setLeadCategory] = useState("");
-  const [leadEmail, setLeadEmail] = useState("");
-  const [leadWhatsapp, setLeadWhatsapp] = useState("");
-  const [leadError, setLeadError] = useState("");
-  const [leadSubmittedText, setLeadSubmittedText] = useState("");
-  const [copiedLeadText, setCopiedLeadText] = useState(false);
+  // Cadastro Rápido (Plano Grátis)
+  const [regCompanyName, setRegCompanyName] = useState("");
+  const [regWhatsapp, setRegWhatsapp] = useState("");
+  const [regCategory, setRegCategory] = useState("");
+  const [regOwnerName, setRegOwnerName] = useState("");
+  const [regEmail, setRegEmail] = useState("");
+  const [regPassword, setRegPassword] = useState("");
+  const [showRegPassword, setShowRegPassword] = useState(false);
 
   // Aba principal (Editar Página vs Planos & Visibilidade) e Etapa interna da Ficha
   const [panelTab, setPanelTab] = useState<"edit" | "plans">("edit");
   const [formStep, setFormStep] = useState<FormStepTab>("info");
+  const [forceFullEditor, setForceFullEditor] = useState(false);
   const categorySelectRef = useRef<HTMLSelectElement | null>(null);
 
   const [categories, setCategories] = useState<CategoryDoc[]>(DEFAULT_CATEGORIES);
@@ -199,6 +220,7 @@ function BusinessDashboardContent() {
 
   const [businessId, setBusinessId] = useState<string | null>(null);
   const [businessOwnerId, setBusinessOwnerId] = useState<string>("");
+  const [ownerName, setOwnerName] = useState("");
   const [saving, setSaving] = useState(false);
   const [loadingCep, setLoadingCep] = useState(false);
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
@@ -215,6 +237,10 @@ function BusinessDashboardContent() {
   const [showCouponOnCard, setShowCouponOnCard] = useState<boolean | undefined>(
     undefined
   );
+  const [showProfileButton, setShowProfileButton] = useState<
+    boolean | undefined
+  >(undefined);
+  const [freePlanValidUntil, setFreePlanValidUntil] = useState(0);
   const [allowExternalLinks, setAllowExternalLinks] = useState<
     boolean | undefined
   >(undefined);
@@ -224,7 +250,10 @@ function BusinessDashboardContent() {
   const [showExperienceModal, setShowExperienceModal] = useState(false);
   const [showSavedSuccessModal, setShowSavedSuccessModal] = useState(false);
   const [showCouponUpgradeModal, setShowCouponUpgradeModal] = useState(false);
-  const [showCategoryRequiredModal, setShowCategoryRequiredModal] = useState(false);
+  const [showNoCouponConfirmModal, setShowNoCouponConfirmModal] =
+    useState(false);
+  const [showCategoryRequiredModal, setShowCategoryRequiredModal] =
+    useState(false);
   const [highlightCategoryError, setHighlightCategoryError] = useState(false);
 
   // Alerta de campos/imagens obrigatórios ausentes ao tentar salvar
@@ -298,7 +327,6 @@ function BusinessDashboardContent() {
         )
       : undefined);
 
-  // Sincroniza o limite de fotos quando o plano vinculado é carregado ou alterado
   useEffect(() => {
     if (isCreatingNewAd) return;
     if (matchedPlanDoc && typeof matchedPlanDoc.maxPhotos === "number") {
@@ -318,6 +346,17 @@ function BusinessDashboardContent() {
       ? "Plano Personalizado"
       : "Grátis");
 
+  // Modo simplificado: ativado para empresas do Plano Grátis sem botão de perfil (novas),
+  // desde que não esteja em modo suporte Master nem tenha clicado em "Abrir edição completa".
+  const isSimpleFreeMode =
+    !isAdminSupportMode &&
+    !forceFullEditor &&
+    isExplicitlyFree &&
+    showProfileButton === false;
+
+  // No novo modelo, o cupom é permitido também no Plano Grátis (só bloqueado se Master setar false)
+  const canUseCoupon = showCouponOnCard !== false;
+
   const hasPaidTier =
     !isExplicitlyFree &&
     ((Boolean(planId) && planId !== "gratis" && planId !== "free") ||
@@ -325,9 +364,6 @@ function BusinessDashboardContent() {
       maxVideos > 0 ||
       maxCategories > 1 ||
       isFeatured);
-
-  const canUseCoupon =
-    typeof showCouponOnCard === "boolean" ? showCouponOnCard : hasPaidTier;
 
   const canShowExternalLinks =
     typeof allowExternalLinks === "boolean" ? allowExternalLinks : hasPaidTier;
@@ -355,8 +391,10 @@ function BusinessDashboardContent() {
 
   function applyBusinessToForm(data: ExtendedBusinessDoc) {
     setIsCreatingNewAd(false);
+    setForceFullEditor(false);
     setBusinessId(data.id);
     setBusinessOwnerId(data.ownerId || "");
+    setOwnerName(data.ownerName || "");
     setName(data.name || "");
 
     const primaryCat = (data.category || "").trim();
@@ -415,6 +453,12 @@ function BusinessDashboardContent() {
         ? data.showCouponOnCard
         : undefined
     );
+    setShowProfileButton(
+      typeof data.showProfileButton === "boolean"
+        ? data.showProfileButton
+        : undefined
+    );
+    setFreePlanValidUntil(Number(data.freePlanValidUntil) || 0);
     setAllowExternalLinks(
       typeof data.allowExternalLinks === "boolean"
         ? data.allowExternalLinks
@@ -452,10 +496,12 @@ function BusinessDashboardContent() {
 
   function handleStartNewAd() {
     setIsCreatingNewAd(true);
+    setForceFullEditor(false);
     setPanelTab("edit");
     setFormStep("info");
     setBusinessId(null);
     setBusinessOwnerId(user?.uid || "");
+    setOwnerName("");
     setName("");
     setCategory("");
     setHighlightCategoryError(false);
@@ -486,7 +532,9 @@ function BusinessDashboardContent() {
     setIsFeatured(false);
     setPlanId("gratis");
     setPlanName("Grátis");
-    setShowCouponOnCard(false);
+    setShowCouponOnCard(true);
+    setShowProfileButton(false);
+    setFreePlanValidUntil(0);
     setAllowExternalLinks(false);
     setAcceptedTerms(false);
     setViewsCount(0);
@@ -761,22 +809,26 @@ function BusinessDashboardContent() {
     }));
   };
 
-  const handleAuthSubmit = async (e: React.FormEvent) => {
+  const handleLoginOrForgotSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setAuthError("");
     setAuthSuccess("");
     setSubmittingAuth(true);
 
     try {
-      if (isForgotMode) {
-        await sendPasswordResetEmail(auth, email);
-        setAuthSuccess("E-mail de recuperação enviado! Verifique sua caixa de entrada.");
+      if (authMode === "forgot") {
+        await sendPasswordResetEmail(auth, email.trim());
+        setAuthSuccess(
+          "E-mail de recuperação enviado! Verifique sua caixa de entrada."
+        );
       } else {
-        await signInWithEmailAndPassword(auth, email, password);
+        await signInWithEmailAndPassword(auth, email.trim(), password);
       }
     } catch {
-      if (isForgotMode) {
-        setAuthError("Não foi possível enviar o e-mail. Verifique se o endereço está correto.");
+      if (authMode === "forgot") {
+        setAuthError(
+          "Não foi possível enviar o e-mail. Verifique se o endereço está correto."
+        );
       } else {
         setAuthError("E-mail ou senha incorretos.");
       }
@@ -785,65 +837,108 @@ function BusinessDashboardContent() {
     }
   };
 
-  // DISPARA SOLICITAÇÃO DE CADASTRO ASSISTIDO DIRETO PARA O WHATSAPP DA EQUIPE
-  const handleOpenLeadModal = () => {
-    setLeadContactName("");
-    setLeadCompanyName("");
-    setLeadCategory("");
-    setLeadEmail("");
-    setLeadWhatsapp("");
-    setLeadError("");
-    setLeadSubmittedText("");
-    setCopiedLeadText(false);
-    setShowLeadModal(true);
-  };
-
-  const handleLeadRequestSubmit = (e: React.FormEvent) => {
+  // CADASTRO RÁPIDO DO PLANO GRÁTIS (CRIA CONTA + EMPRESA JÁ SALVA E CAI NO MODO SIMPLES)
+  const handleQuickRegisterSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setLeadError("");
+    setAuthError("");
+    setAuthSuccess("");
 
-    const cleanContact = leadContactName.trim();
-    const cleanCompany = leadCompanyName.trim();
-    const cleanCat = leadCategory.trim();
-    const cleanEmail = leadEmail.trim();
-    const cleanWa = leadWhatsapp.replace(/\D/g, "");
+    const cleanCompany = regCompanyName.trim();
+    const cleanWa = regWhatsapp.replace(/\D/g, "");
+    const cleanCat = regCategory.trim();
+    const cleanOwner = regOwnerName.trim();
+    const cleanEmail = regEmail.trim().toLowerCase();
+    const cleanPass = regPassword.trim();
 
-    if (!cleanContact || !cleanCompany || !cleanCat || !cleanEmail || cleanWa.length < 10) {
-      setLeadError(
-        "Preencha todos os campos obrigatórios (Seu Nome, Empresa, Segmento, E-mail e WhatsApp com DDD)."
+    if (!cleanCompany) {
+      setAuthError("Informe o nome da sua empresa.");
+      return;
+    }
+    if (cleanWa.length < 10) {
+      setAuthError("Informe um WhatsApp válido com DDD (somente números).");
+      return;
+    }
+    if (!cleanCat) {
+      setAuthError("Escolha o segmento / categoria da sua empresa.");
+      return;
+    }
+    if (!cleanOwner) {
+      setAuthError("Informe o seu nome.");
+      return;
+    }
+    if (!cleanEmail || cleanPass.length < 6) {
+      setAuthError(
+        "Informe um e-mail válido e uma senha com pelo menos 6 caracteres."
       );
       return;
     }
 
-    const catLabel = getCategoryNameBySlug(cleanCat);
-    const masterPhone = (settings.masterWhatsApp || "5564993049090").replace(/\D/g, "");
-
-    const msg = `Olá! Quero cadastrar minha empresa no guia *Caldas Novas Online*:
-
-👤 *Responsável:* ${cleanContact}
-🏢 *Empresa:* ${cleanCompany}
-📂 *Segmento:* ${catLabel}
-📧 *E-mail:* ${cleanEmail}
-📱 *WhatsApp:* ${cleanWa}
-
-Aguardo o retorno da equipe para ativar nossa página!`;
-
-    const waUrl = `https://wa.me/${masterPhone}?text=${encodeURIComponent(msg)}`;
-    setLeadSubmittedText(msg);
-
-    if (typeof window !== "undefined") {
-      window.open(waUrl, "_blank", "noopener,noreferrer");
-    }
-  };
-
-  const handleCopyLeadMessage = async () => {
-    if (!leadSubmittedText) return;
+    setSubmittingAuth(true);
     try {
-      await navigator.clipboard.writeText(leadSubmittedText);
-      setCopiedLeadText(true);
-      setTimeout(() => setCopiedLeadText(false), 3000);
-    } catch {
-      alert(leadSubmittedText);
+      const cred = await createUserWithEmailAndPassword(
+        auth,
+        cleanEmail,
+        cleanPass
+      );
+      const uid = cred.user.uid;
+      const slug = `${createSlug(cleanCompany)}-${uid.slice(0, 5)}`;
+
+      const newBusinessDoc: ExtendedBusinessDoc = {
+        id: slug,
+        ownerId: uid,
+        ownerName: cleanOwner,
+        name: cleanCompany,
+        slug,
+        category: cleanCat,
+        categories: [cleanCat],
+        subcategory: "",
+        description: "",
+        neighborhood: "",
+        address: "",
+        city: "Caldas Novas - GO",
+        lat: null,
+        lng: null,
+        whatsapp: cleanWa,
+        logoUrl: "",
+        showcaseUrl: "",
+        coverUrl: "",
+        gallery: [],
+        businessHours: DEFAULT_BUSINESS_HOURS,
+        planId: "gratis",
+        planName: "Grátis",
+        maxCategories: 1,
+        maxPhotos: freePlanMaxPhotos,
+        maxVideos: 0,
+        showCouponOnCard: true,
+        showProfileButton: false,
+        allowExternalLinks: false,
+        freePlanDays: 0,
+        freePlanValidUntil: 0,
+        isVerified: true,
+        isExperienceApproved: false,
+        isFeatured: false,
+        isApproved: false,
+        viewsCount: 0,
+        whatsappClicks: 0,
+        createdAt: Date.now(),
+      };
+
+      await setDoc(doc(db, "businesses", slug), newBusinessDoc);
+      setUserBusinesses([newBusinessDoc]);
+      applyBusinessToForm(newBusinessDoc);
+    } catch (err: unknown) {
+      const code = (err as { code?: string })?.code || "";
+      if (code === "auth/email-already-in-use") {
+        setAuthError(
+          "Este e-mail já está cadastrado. Clique em 'Já tenho conta' para entrar."
+        );
+      } else if (code === "auth/invalid-email") {
+        setAuthError("O formato do e-mail informado é inválido.");
+      } else {
+        setAuthError("Não foi possível concluir o cadastro agora. Tente novamente.");
+      }
+    } finally {
+      setSubmittingAuth(false);
     }
   };
 
@@ -900,7 +995,9 @@ Aguardo o retorno da equipe para ativar nossa página!`;
     }
   };
 
-  const handleUploadGalleryPhoto = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleUploadGalleryPhoto = async (
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
@@ -993,19 +1090,27 @@ Aguardo o retorno da equipe para ativar nossa página!`;
   const executeSaveBusiness = async (afterSaveAction?: () => void) => {
     if (!user) return;
 
-    const allVideoInputs = [
-      youtubeHorizontal,
-      youtubeVertical1,
-      youtubeVertical2,
-      youtubeVertical3,
-    ];
-    for (const link of allVideoInputs) {
-      if (!isValidVideoUrl(link)) {
-        alert(
-          "Atenção: Aceitamos links do YouTube (youtube.com, youtu.be) ou Instagram (reel, p, tv)."
-        );
-        setFormStep("media");
-        return;
+    const cleanWa = whatsapp.replace(/\D/g, "");
+    if (!cleanWa || cleanWa.length < 10) {
+      alert("O campo WhatsApp com DDD é obrigatório para salvar o anúncio.");
+      return;
+    }
+
+    if (!isSimpleFreeMode) {
+      const allVideoInputs = [
+        youtubeHorizontal,
+        youtubeVertical1,
+        youtubeVertical2,
+        youtubeVertical3,
+      ];
+      for (const link of allVideoInputs) {
+        if (!isValidVideoUrl(link)) {
+          alert(
+            "Atenção: Aceitamos links do YouTube (youtube.com, youtu.be) ou Instagram (reel, p, tv)."
+          );
+          setFormStep("media");
+          return;
+        }
       }
     }
 
@@ -1037,7 +1142,8 @@ Aguardo o retorno da equipe para ativar nossa página!`;
         ? Boolean(isExperienceApproved)
         : false;
 
-      const finalCouponActive = canUseCoupon ? couponActive : false;
+      const hasCouponContent = Boolean(couponTitle.trim() || couponCode.trim());
+      const finalCouponActive = canUseCoupon && hasCouponContent ? couponActive : false;
 
       const effectiveOwnerId = businessOwnerId || user.uid;
 
@@ -1085,6 +1191,7 @@ Aguardo o retorno da equipe para ativar nossa página!`;
 
       const editablePayload = stripUndefinedFields({
         ownerId: effectiveOwnerId,
+        ownerName: ownerName.trim(),
         name: name.trim(),
         category: category.trim(),
         categories: allSelectedCategories,
@@ -1096,7 +1203,7 @@ Aguardo o retorno da equipe para ativar nossa página!`;
         address: address.trim(),
         googleMapsUrl: googleMapsUrl.trim(),
         showAddressOnSite: Boolean(showAddressOnSite),
-        whatsapp: whatsapp.replace(/\D/g, ""),
+        whatsapp: cleanWa,
         instagram: instagram.trim(),
         website: website.trim(),
         logoUrl: logoUrl || "",
@@ -1139,7 +1246,8 @@ Aguardo o retorno da equipe para ativar nossa página!`;
           slug: newSlug,
           planId: "gratis",
           planName: "Grátis",
-          showCouponOnCard: false,
+          showCouponOnCard: true,
+          showProfileButton: false,
           allowExternalLinks: false,
           maxCategories: 1,
           maxPhotos: freePlanMaxPhotos,
@@ -1200,6 +1308,37 @@ Aguardo o retorno da equipe para ativar nossa página!`;
     }
   };
 
+  // Salvar no Modo Simplificado (Plano Grátis): exige WhatsApp, Foto opcional/recomendada e alerta se não tiver cupom
+  const handleSaveSimpleFree = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!user) return;
+
+    if (!name.trim()) {
+      alert("Informe o nome da empresa.");
+      return;
+    }
+    if (!category.trim()) {
+      alert("Escolha o segmento / categoria da empresa.");
+      return;
+    }
+    const cleanWa = whatsapp.replace(/\D/g, "");
+    if (cleanWa.length < 10) {
+      alert("O campo WhatsApp com DDD é obrigatório para salvar o anúncio.");
+      return;
+    }
+
+    const hasCouponFilled = Boolean(
+      couponActive && (couponTitle.trim() || couponCode.trim())
+    );
+
+    if (!hasCouponFilled) {
+      setShowNoCouponConfirmModal(true);
+      return;
+    }
+
+    await executeSaveBusiness();
+  };
+
   const handleSaveBusiness = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!user) return;
@@ -1208,6 +1347,13 @@ Aguardo o retorno da equipe para ativar nossa página!`;
       setFormStep("info");
       setHighlightCategoryError(true);
       setShowCategoryRequiredModal(true);
+      return;
+    }
+
+    const cleanWa = whatsapp.replace(/\D/g, "");
+    if (cleanWa.length < 10) {
+      setFormStep("info");
+      alert("O campo WhatsApp com DDD é obrigatório para salvar o anúncio.");
       return;
     }
 
@@ -1236,323 +1382,317 @@ Aguardo o retorno da equipe para ativar nossa página!`;
     );
   }
 
-  const cleanMasterPhone = (settings.masterWhatsApp || "5564993049090").replace(/\D/g, "");
+  const cleanMasterPhone = (settings.masterWhatsApp || "5564993049090").replace(
+    /\D/g,
+    ""
+  );
 
-  // TELA DE LOGIN / RECUPERAR SENHA + BOTÃO DE SOLICITAR CADASTRO NO WHATSAPP
+  // TELA DE LOGIN / CADASTRO RÁPIDO (PLANO GRÁTIS) / RECUPERAR SENHA
   if (!user) {
     return (
       <div className="min-h-screen flex flex-col">
-        <Navbar vipGroupUrl={settings.vipGroupUrl} masterWhatsApp={settings.masterWhatsApp} />
+        <Navbar
+          vipGroupUrl={settings.vipGroupUrl}
+          masterWhatsApp={settings.masterWhatsApp}
+        />
         <main className="flex-1 flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl shadow-md border border-slate-100 max-w-md w-full p-6 sm:p-8">
-            <div className="w-12 h-12 rounded-2xl bg-[#0A4D9C] text-white flex items-center justify-center mb-4">
-              <Store className="w-6 h-6" />
-            </div>
-            <h1 className="text-2xl font-black text-slate-900">
-              {isForgotMode ? "Recuperar Senha" : "Área da Empresa"}
-            </h1>
-            <p className="text-sm text-slate-500 mt-1">
-              {isForgotMode
-                ? "Digite seu e-mail cadastrado para receber o link de redefinição."
-                : "Acesse sua conta para gerenciar seus anúncios no Caldas Novas Online."}
-            </p>
-
-            <form onSubmit={handleAuthSubmit} className="mt-6 space-y-4">
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Seu E-mail *
-                </label>
-                <input
-                  type="email"
-                  required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="contato@suaempresa.com.br"
-                  className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm"
-                />
+          <div className="bg-white rounded-3xl shadow-md border border-slate-100 max-w-md w-full p-6 sm:p-8 space-y-5">
+            <div className="flex items-start justify-between gap-3">
+              <div className="space-y-1">
+                <div className="w-12 h-12 rounded-2xl bg-[#0A4D9C] text-white flex items-center justify-center mb-2">
+                  {authMode === "register" ? (
+                    <UserPlus className="w-6 h-6" />
+                  ) : (
+                    <Store className="w-6 h-6" />
+                  )}
+                </div>
+                <h1 className="text-2xl font-black text-slate-900">
+                  {authMode === "register"
+                    ? "Cadastro Rápido Grátis"
+                    : authMode === "forgot"
+                    ? "Recuperar Senha"
+                    : "Área da Empresa"}
+                </h1>
+                <p className="text-xs sm:text-sm text-slate-500">
+                  {authMode === "register"
+                    ? "Preencha em 1 minuto e coloque sua empresa no Caldas Novas Online."
+                    : authMode === "forgot"
+                    ? "Digite seu e-mail cadastrado para receber o link de redefinição."
+                    : "Acesse sua conta para gerenciar seus anúncios no Caldas Novas Online."}
+                </p>
               </div>
+            </div>
 
-              {!isForgotMode && (
+            {authMode !== "forgot" && (
+              <div className="grid grid-cols-2 gap-1.5 bg-slate-100 p-1 rounded-2xl">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthMode("login");
+                    setAuthError("");
+                    setAuthSuccess("");
+                  }}
+                  className={`py-2.5 px-3 rounded-xl text-xs font-extrabold transition cursor-pointer ${
+                    authMode === "login"
+                      ? "bg-white text-[#0A4D9C] shadow-xs"
+                      : "text-slate-600 hover:text-slate-900"
+                  }`}
+                >
+                  Já tenho conta
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthMode("register");
+                    setAuthError("");
+                    setAuthSuccess("");
+                  }}
+                  className={`py-2.5 px-3 rounded-xl text-xs font-extrabold transition cursor-pointer ${
+                    authMode === "register"
+                      ? "bg-[#1DB954] text-white shadow-xs"
+                      : "text-slate-600 hover:text-slate-900"
+                  }`}
+                >
+                  Criar Conta Grátis
+                </button>
+              </div>
+            )}
+
+            {authMode === "register" ? (
+              <form onSubmit={handleQuickRegisterSubmit} className="space-y-3.5">
                 <div>
-                  <div className="flex items-center justify-between mb-1">
-                    <label className="block text-xs font-bold text-slate-700">
-                      Senha *
-                    </label>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setIsForgotMode(true);
-                        setAuthError("");
-                        setAuthSuccess("");
-                      }}
-                      className="text-xs font-bold text-[#0A4D9C] hover:underline cursor-pointer"
-                    >
-                      Esqueci a senha?
-                    </button>
-                  </div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    Nome da Empresa *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={regCompanyName}
+                    onChange={(e) => setRegCompanyName(e.target.value)}
+                    placeholder="Ex: Pizzaria Sabor das Águas"
+                    className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    WhatsApp com DDD (obrigatório) *
+                  </label>
+                  <input
+                    type="tel"
+                    inputMode="numeric"
+                    required
+                    maxLength={11}
+                    value={regWhatsapp}
+                    onChange={(e) =>
+                      setRegWhatsapp(e.target.value.replace(/\D/g, ""))
+                    }
+                    placeholder="Cel: 64999999999 | Fixo: 6434530000"
+                    className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    Segmento / Categoria *
+                  </label>
+                  <select
+                    required
+                    value={regCategory}
+                    onChange={(e) => setRegCategory(e.target.value)}
+                    className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm bg-white"
+                  >
+                    <option value="">👇 Escolha o segmento...</option>
+                    {categories.map((cat) => (
+                      <option key={cat.id} value={cat.slug || cat.id}>
+                        {cat.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    Seu Nome *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={regOwnerName}
+                    onChange={(e) => setRegOwnerName(e.target.value)}
+                    placeholder="Ex: João Silva"
+                    className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    Seu E-mail *
+                  </label>
+                  <input
+                    type="email"
+                    required
+                    value={regEmail}
+                    onChange={(e) => setRegEmail(e.target.value)}
+                    placeholder="contato@suaempresa.com.br"
+                    className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    Crie uma Senha (mín. 6 caracteres) *
+                  </label>
                   <div className="relative">
                     <input
-                      type={showPassword ? "text" : "password"}
+                      type={showRegPassword ? "text" : "password"}
                       required
                       minLength={6}
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
+                      value={regPassword}
+                      onChange={(e) => setRegPassword(e.target.value)}
                       placeholder="••••••••"
                       className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm pr-10"
                     />
                     <button
                       type="button"
-                      onClick={() => setShowPassword(!showPassword)}
+                      onClick={() => setShowRegPassword(!showRegPassword)}
                       className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
-                      title={showPassword ? "Ocultar senha" : "Mostrar senha"}
+                      title={showRegPassword ? "Ocultar senha" : "Mostrar senha"}
                     >
-                      {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                    </button>
-                  </div>
-                </div>
-              )}
-
-              {authError && (
-                <p className="text-xs font-semibold text-red-600 bg-red-50 p-3 rounded-xl">
-                  {authError}
-                </p>
-              )}
-
-              {authSuccess && (
-                <p className="text-xs font-semibold text-emerald-700 bg-emerald-50 p-3 rounded-xl">
-                  {authSuccess}
-                </p>
-              )}
-
-              <button
-                type="submit"
-                disabled={submittingAuth}
-                className="w-full bg-[#0A4D9C] hover:bg-[#062F63] text-white font-extrabold text-sm py-3 rounded-xl transition flex items-center justify-center gap-2 cursor-pointer"
-              >
-                {submittingAuth && <Loader2 className="w-4 h-4 animate-spin" />}
-                {isForgotMode ? "Enviar E-mail de Recuperação" : "Entrar no Painel"}
-              </button>
-            </form>
-
-            <div className="mt-5 pt-4 border-t border-slate-100 text-center space-y-2.5">
-              {isForgotMode ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsForgotMode(false);
-                    setAuthError("");
-                    setAuthSuccess("");
-                  }}
-                  className="text-xs font-bold text-[#0A4D9C] hover:underline block w-full cursor-pointer"
-                >
-                  Voltar para o Login
-                </button>
-              ) : (
-                <>
-                  <p className="text-xs text-slate-500">
-                    Ainda não tem conta no guia?
-                  </p>
-                  <button
-                    type="button"
-                    onClick={handleOpenLeadModal}
-                    className="w-full bg-[#1DB954] hover:bg-[#18a349] text-white font-extrabold text-xs sm:text-sm py-3 px-4 rounded-xl shadow-sm inline-flex items-center justify-center gap-2 transition cursor-pointer"
-                  >
-                    <MessageCircle className="w-4 h-4 fill-white" />
-                    Cadastre sua empresa (Rápido no WhatsApp)
-                  </button>
-                </>
-              )}
-            </div>
-          </div>
-        </main>
-
-        {/* POP-UP RÁPIDO: SOLICITAR CADASTRO ASSISTIDO VIA WHATSAPP */}
-        {showLeadModal && (
-          <div
-            onClick={() => setShowLeadModal(false)}
-            className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto"
-          >
-            <div
-              onClick={(e) => e.stopPropagation()}
-              className="bg-white rounded-3xl max-w-md w-full p-6 sm:p-7 shadow-2xl border border-slate-100 relative space-y-4 my-auto"
-            >
-              <button
-                type="button"
-                onClick={() => setShowLeadModal(false)}
-                aria-label="Fechar"
-                className="absolute top-4 right-4 text-slate-400 hover:text-slate-700 p-1.5 rounded-full cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-
-              {leadSubmittedText ? (
-                <div className="space-y-4 text-center">
-                  <div className="w-14 h-14 rounded-2xl bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto">
-                    <CheckCircle2 className="w-8 h-8" />
-                  </div>
-
-                  <h3 className="text-xl font-black text-slate-900">
-                    Solicitação Pronta!
-                  </h3>
-
-                  <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-                    Enviamos os dados da <strong>{leadCompanyName}</strong> para nossa equipe no WhatsApp fazer a ativação da sua página no <strong>Caldas Novas Online</strong>.
-                  </p>
-
-                  <div className="space-y-2.5 pt-1">
-                    <a
-                      href={`https://wa.me/${cleanMasterPhone}?text=${encodeURIComponent(
-                        leadSubmittedText
-                      )}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="w-full bg-[#1DB954] hover:bg-[#18a349] text-white font-extrabold text-xs sm:text-sm py-3.5 px-5 rounded-2xl shadow-md inline-flex items-center justify-center gap-2 transition"
-                    >
-                      <MessageCircle className="w-5 h-5 fill-white" />
-                      Abrir WhatsApp Novamente
-                    </a>
-
-                    <button
-                      type="button"
-                      onClick={handleCopyLeadMessage}
-                      className="w-full bg-slate-100 hover:bg-slate-200 text-slate-800 font-extrabold text-xs py-3 px-4 rounded-xl inline-flex items-center justify-center gap-1.5 transition cursor-pointer"
-                    >
-                      {copiedLeadText ? (
-                        <>
-                          <Check className="w-4 h-4 text-emerald-600" />
-                          <span className="text-emerald-700">Dados Copiados!</span>
-                        </>
+                      {showRegPassword ? (
+                        <EyeOff className="w-4 h-4" />
                       ) : (
-                        <>
-                          <Copy className="w-4 h-4" />
-                          <span>Copiar Mensagem</span>
-                        </>
+                        <Eye className="w-4 h-4" />
                       )}
                     </button>
-
-                    <button
-                      type="button"
-                      onClick={() => setShowLeadModal(false)}
-                      className="w-full text-xs font-bold text-slate-500 hover:text-slate-800 py-2 cursor-pointer"
-                    >
-                      Fechar
-                    </button>
                   </div>
                 </div>
-              ) : (
-                <>
-                  <div className="space-y-1">
-                    <span className="inline-flex items-center gap-1 bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px] font-black uppercase px-2.5 py-0.5 rounded-full">
-                      <Sparkles className="w-3 h-3" /> Cadastro Assistido Grátis
-                    </span>
-                    <h2 className="text-xl font-black text-slate-900">
-                      Nossa equipe cadastra pra você!
-                    </h2>
-                    <p className="text-xs text-slate-500 leading-relaxed">
-                      Preencha os 5 dados básicos abaixo. Nossa equipe prepara a página da sua empresa e te envia o acesso pelo WhatsApp.
-                    </p>
-                  </div>
 
-                  <form onSubmit={handleLeadRequestSubmit} className="space-y-3">
-                    <div>
-                      <label className="block text-xs font-bold text-slate-700 mb-1">
-                        Seu Nome *
-                      </label>
-                      <input
-                        type="text"
-                        required
-                        value={leadContactName}
-                        onChange={(e) => setLeadContactName(e.target.value)}
-                        placeholder="Ex: João Silva"
-                        className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm"
-                      />
-                    </div>
+                {authError && (
+                  <p className="text-xs font-semibold text-red-600 bg-red-50 p-3 rounded-xl">
+                    {authError}
+                  </p>
+                )}
 
-                    <div>
-                      <label className="block text-xs font-bold text-slate-700 mb-1">
-                        Nome da Empresa *
-                      </label>
-                      <input
-                        type="text"
-                        required
-                        value={leadCompanyName}
-                        onChange={(e) => setLeadCompanyName(e.target.value)}
-                        placeholder="Ex: Pizzaria Sabor das Águas"
-                        className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm"
-                      />
-                    </div>
+                <button
+                  type="submit"
+                  disabled={submittingAuth}
+                  className="w-full bg-[#1DB954] hover:bg-[#18a349] text-white font-extrabold text-sm py-3.5 rounded-xl transition flex items-center justify-center gap-2 shadow-sm cursor-pointer"
+                >
+                  {submittingAuth ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <Save className="w-4 h-4" />
+                  )}
+                  {submittingAuth
+                    ? "Criando seu cadastro..."
+                    : "Salvar e Continuar"}
+                </button>
 
-                    <div>
-                      <label className="block text-xs font-bold text-slate-700 mb-1">
-                        Segmento / Categoria *
+                <p className="text-[11px] text-center text-slate-400">
+                  Todo anúncio passa por nossa moderação antes de aparecer no guia.
+                </p>
+              </form>
+            ) : (
+              <form onSubmit={handleLoginOrForgotSubmit} className="space-y-4">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    Seu E-mail *
+                  </label>
+                  <input
+                    type="email"
+                    required
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="contato@suaempresa.com.br"
+                    className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm"
+                  />
+                </div>
+
+                {authMode === "login" && (
+                  <div>
+                    <div className="flex items-center justify-between mb-1">
+                      <label className="block text-xs font-bold text-slate-700">
+                        Senha *
                       </label>
-                      <select
-                        required
-                        value={leadCategory}
-                        onChange={(e) => setLeadCategory(e.target.value)}
-                        className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm bg-white"
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAuthMode("forgot");
+                          setAuthError("");
+                          setAuthSuccess("");
+                        }}
+                        className="text-xs font-bold text-[#0A4D9C] hover:underline cursor-pointer"
                       >
-                        <option value="">👇 Escolha o segmento...</option>
-                        {categories.map((cat) => (
-                          <option key={cat.id} value={cat.slug || cat.id}>
-                            {cat.name}
-                          </option>
-                        ))}
-                      </select>
+                        Esqueci a senha?
+                      </button>
                     </div>
-
-                    <div>
-                      <label className="block text-xs font-bold text-slate-700 mb-1">
-                        Seu E-mail *
-                      </label>
+                    <div className="relative">
                       <input
-                        type="email"
+                        type={showPassword ? "text" : "password"}
                         required
-                        value={leadEmail}
-                        onChange={(e) => setLeadEmail(e.target.value)}
-                        placeholder="contato@suaempresa.com.br"
-                        className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm"
+                        minLength={6}
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        placeholder="••••••••"
+                        className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm pr-10"
                       />
+                      <button
+                        type="button"
+                        onClick={() => setShowPassword(!showPassword)}
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                        title={showPassword ? "Ocultar senha" : "Mostrar senha"}
+                      >
+                        {showPassword ? (
+                          <EyeOff className="w-4 h-4" />
+                        ) : (
+                          <Eye className="w-4 h-4" />
+                        )}
+                      </button>
                     </div>
+                  </div>
+                )}
 
-                    <div>
-                      <label className="block text-xs font-bold text-slate-700 mb-1">
-                        WhatsApp com DDD (somente números) *
-                      </label>
-                      <input
-                        type="tel"
-                        inputMode="numeric"
-                        required
-                        maxLength={11}
-                        value={leadWhatsapp}
-                        onChange={(e) =>
-                          setLeadWhatsapp(e.target.value.replace(/\D/g, ""))
-                        }
-                        placeholder="Cel: 64999999999 | Fixo: 6434530000"
-                        className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm"
-                      />
-                    </div>
+                {authError && (
+                  <p className="text-xs font-semibold text-red-600 bg-red-50 p-3 rounded-xl">
+                    {authError}
+                  </p>
+                )}
 
-                    {leadError && (
-                      <p className="text-xs font-semibold text-red-600 bg-red-50 p-3 rounded-xl">
-                        {leadError}
-                      </p>
-                    )}
+                {authSuccess && (
+                  <p className="text-xs font-semibold text-emerald-700 bg-emerald-50 p-3 rounded-xl">
+                    {authSuccess}
+                  </p>
+                )}
 
-                    <button
-                      type="submit"
-                      className="w-full bg-[#1DB954] hover:bg-[#18a349] text-white font-extrabold text-xs sm:text-sm py-3.5 px-5 rounded-2xl shadow-md inline-flex items-center justify-center gap-2 transition cursor-pointer"
-                    >
-                      <MessageCircle className="w-5 h-5 fill-white" />
-                      Enviar para Equipe no WhatsApp
-                    </button>
-                  </form>
-                </>
-              )}
-            </div>
+                <button
+                  type="submit"
+                  disabled={submittingAuth}
+                  className="w-full bg-[#0A4D9C] hover:bg-[#062F63] text-white font-extrabold text-sm py-3 rounded-xl transition flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  {submittingAuth && <Loader2 className="w-4 h-4 animate-spin" />}
+                  {authMode === "forgot"
+                    ? "Enviar E-mail de Recuperação"
+                    : "Entrar no Painel"}
+                </button>
+
+                {authMode === "forgot" && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAuthMode("login");
+                      setAuthError("");
+                      setAuthSuccess("");
+                    }}
+                    className="text-xs font-bold text-[#0A4D9C] hover:underline block w-full text-center cursor-pointer"
+                  >
+                    Voltar para o Login
+                  </button>
+                )}
+              </form>
+            )}
           </div>
-        )}
-
+        </main>
         <Footer settings={settings} />
       </div>
     );
@@ -1565,7 +1705,7 @@ Aguardo o retorno da equipe para ativar nossa página!`;
   )}`;
 
   const fastTrackApprovalWaUrl = `https://wa.me/${cleanMasterPhone}?text=${encodeURIComponent(
-    `Olá! A empresa "${name || "Nova Empresa"}" acabou de se cadastrar no guia Caldas Novas Online e solicita a verificação e liberação da página.`
+    `Olá! A empresa "${name || "Nova Empresa"}" acabou de se cadastrar no guia Caldas Novas Online e solicita a verificação e liberação do anúncio.`
   )}`;
 
   const multiCategoryWaUrl = `https://wa.me/${cleanMasterPhone}?text=${encodeURIComponent(
@@ -1655,7 +1795,10 @@ Aguardo o retorno da equipe para ativar nossa página!`;
 
   return (
     <div className="min-h-screen flex flex-col">
-      <Navbar vipGroupUrl={settings.vipGroupUrl} masterWhatsApp={settings.masterWhatsApp} />
+      <Navbar
+        vipGroupUrl={settings.vipGroupUrl}
+        masterWhatsApp={settings.masterWhatsApp}
+      />
 
       {/* TARJA DE MODO SUPORTE MASTER */}
       {isAdminSupportMode && (
@@ -1734,7 +1877,10 @@ Aguardo o retorno da equipe para ativar nossa página!`;
           </div>
 
           <span className="text-[11px] font-semibold text-slate-400 px-1">
-            {userBusinesses.length} {userBusinesses.length === 1 ? "empresa vinculada" : "empresas vinculadas"}
+            {userBusinesses.length}{" "}
+            {userBusinesses.length === 1
+              ? "empresa vinculada"
+              : "empresas vinculadas"}
           </span>
         </div>
 
@@ -1747,7 +1893,9 @@ Aguardo o retorno da equipe para ativar nossa página!`;
             <div className="space-y-1">
               <div className="flex flex-wrap items-center gap-2">
                 <p className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">
-                  {isCreatingNewAd ? "Cadastrando Novo Anúncio" : "Empresa Selecionada"}
+                  {isCreatingNewAd
+                    ? "Cadastrando Novo Anúncio"
+                    : "Empresa Selecionada"}
                 </p>
                 {isCreatingNewAd ? (
                   <span className="inline-flex items-center gap-1 bg-orange-100 text-orange-800 text-[10px] font-extrabold uppercase px-2.5 py-0.5 rounded-full">
@@ -1776,42 +1924,67 @@ Aguardo o retorno da equipe para ativar nossa página!`;
                   <Layers className="w-3 h-3" /> Plano: {currentPlanLabel}
                 </button>
 
+                {freePlanValidUntil > 0 && isExplicitlyFree && (
+                  <span className="inline-flex items-center gap-1 bg-violet-100 text-violet-900 text-[10px] font-extrabold uppercase px-2.5 py-0.5 rounded-full">
+                    <Clock className="w-3 h-3" /> Grátis até{" "}
+                    {formatDatePtBrShort(freePlanValidUntil)}
+                  </span>
+                )}
+
                 {isFeatured && !isCreatingNewAd && (
                   <span className="inline-flex items-center gap-1 bg-amber-100 text-amber-900 text-[10px] font-extrabold uppercase px-2.5 py-0.5 rounded-full">
-                    <Star className="w-3 h-3 fill-[#FFB800] text-[#FFB800]" /> Destaque VIP
+                    <Star className="w-3 h-3 fill-[#FFB800] text-[#FFB800]" />{" "}
+                    Destaque VIP
                   </span>
                 )}
               </div>
               <h1 className="text-xl font-black text-slate-900">
-                {name || (isCreatingNewAd ? "Nova Empresa / Filial" : "Minha Empresa")}
+                {name ||
+                  (isCreatingNewAd ? "Nova Empresa / Filial" : "Minha Empresa")}
               </h1>
               <p className="text-xs text-slate-500">
-                Pacote atual:{" "}
-                <strong>
-                  {maxCategories}{" "}
-                  {maxCategories === 1 ? "categoria" : "categorias"}
-                </strong>
-                , <strong>{maxPhotos} fotos</strong> e{" "}
-                <strong>{maxVideos} vídeo(s)</strong> liberados
+                {isSimpleFreeMode ? (
+                  <>
+                    Modo rápido: <strong>Foto de Destaque</strong> +{" "}
+                    <strong>Cupom/Vantagem</strong> + <strong>WhatsApp</strong>
+                  </>
+                ) : (
+                  <>
+                    Pacote atual:{" "}
+                    <strong>
+                      {maxCategories}{" "}
+                      {maxCategories === 1 ? "categoria" : "categorias"}
+                    </strong>
+                    , <strong>{maxPhotos} fotos</strong> e{" "}
+                    <strong>{maxVideos} vídeo(s)</strong> liberados
+                  </>
+                )}
               </p>
             </div>
           </div>
 
           <div className="flex items-center gap-2 flex-wrap">
-            {businessId && (isApproved || isMasterUser) && !isCreatingNewAd && (
-              <button
-                type="button"
-                onClick={() =>
-                  runGuardedExit(() =>
-                    window.open(`/empresa/${businessId}`, "_blank", "noopener,noreferrer")
-                  )
-                }
-                className="inline-flex items-center gap-1.5 text-xs font-bold bg-blue-50 text-[#0A4D9C] px-3.5 py-2.5 rounded-xl hover:bg-blue-100 cursor-pointer"
-              >
-                <ExternalLink className="w-3.5 h-3.5" />{" "}
-                {isApproved ? "Ver Minha Página" : "Vistoriar Página"}
-              </button>
-            )}
+            {businessId &&
+              (isApproved || isMasterUser) &&
+              !isCreatingNewAd &&
+              showProfileButton !== false && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    runGuardedExit(() =>
+                      window.open(
+                        `/empresa/${businessId}`,
+                        "_blank",
+                        "noopener,noreferrer"
+                      )
+                    )
+                  }
+                  className="inline-flex items-center gap-1.5 text-xs font-bold bg-blue-50 text-[#0A4D9C] px-3.5 py-2.5 rounded-xl hover:bg-blue-100 cursor-pointer"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" />{" "}
+                  {isApproved ? "Ver Minha Página" : "Vistoriar Página"}
+                </button>
+              )}
             <button
               type="button"
               onClick={() => runGuardedExit(() => signOut(auth))}
@@ -1829,10 +2002,12 @@ Aguardo o retorno da equipe para ativar nossa página!`;
               <Clock className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
               <div>
                 <p className="text-xs sm:text-sm font-extrabold text-amber-950">
-                  Seu cadastro passa por uma verificação de segurança antes de ir ao ar
+                  Seu anúncio passa por uma verificação de segurança antes de ir ao ar
                 </p>
                 <p className="text-xs text-amber-800 mt-0.5">
-                  Preencha as 4 etapas (dados + Logo, Foto Vitrine e Banner Capa), aceite as regras e salve. O prazo de liberação é de até 48h.
+                  {isSimpleFreeMode
+                    ? "Envie sua Foto de Destaque, confira seu WhatsApp, adicione um Cupom/Vantagem (recomendado) e clique em Salvar."
+                    : "Preencha as 4 etapas (dados + Logo, Foto Vitrine e Banner Capa), aceite as regras e salve. O prazo de liberação é de até 48h."}
                 </p>
               </div>
             </div>
@@ -1856,8 +2031,12 @@ Aguardo o retorno da equipe para ativar nossa página!`;
                 <Eye className="w-5 h-5" />
               </div>
               <div>
-                <p className="text-xs text-slate-500 font-semibold">Visitas na Página</p>
-                <p className="text-xl font-black text-slate-900">{viewsCount}</p>
+                <p className="text-xs text-slate-500 font-semibold">
+                  Visitas na Página
+                </p>
+                <p className="text-xl font-black text-slate-900">
+                  {viewsCount}
+                </p>
               </div>
             </div>
 
@@ -1866,8 +2045,12 @@ Aguardo o retorno da equipe para ativar nossa página!`;
                 <MessageCircle className="w-5 h-5" />
               </div>
               <div>
-                <p className="text-xs text-slate-500 font-semibold">Cliques no WhatsApp</p>
-                <p className="text-xl font-black text-slate-900">{whatsappClicks}</p>
+                <p className="text-xs text-slate-500 font-semibold">
+                  Cliques no WhatsApp
+                </p>
+                <p className="text-xl font-black text-slate-900">
+                  {whatsappClicks}
+                </p>
               </div>
             </div>
 
@@ -1881,7 +2064,7 @@ Aguardo o retorno da equipe para ativar nossa página!`;
                 Quer mais visibilidade?
               </p>
               <p className="text-xs font-semibold mt-0.5">
-                Veja os planos com + categorias, fotos e vídeos →
+                Veja os planos com página completa, fotos e vídeos →
               </p>
             </button>
           </div>
@@ -1899,7 +2082,7 @@ Aguardo o retorno da equipe para ativar nossa página!`;
             }`}
           >
             <FileEdit className="w-4 h-4" />
-            Dados da Minha Página
+            {isSimpleFreeMode ? "Meu Anúncio Grátis" : "Dados da Minha Página"}
           </button>
 
           <button
@@ -1916,8 +2099,254 @@ Aguardo o retorno da equipe para ativar nossa página!`;
           </button>
         </div>
 
-        {/* ABA 1: FORMULÁRIO DE EDIÇÃO DA EMPRESA DIVIDIDO EM 4 ETAPAS */}
-        {panelTab === "edit" && (
+        {/* ABA 1A: MODO SIMPLIFICADO (PLANO GRÁTIS — SÓ CARD: FOTO + CUPOM + ZAP) */}
+        {panelTab === "edit" && isSimpleFreeMode && (
+          <form onSubmit={handleSaveSimpleFree} className="space-y-5">
+            <div className="bg-white rounded-3xl p-5 sm:p-7 shadow-sm border border-slate-200/80 space-y-6">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-slate-100">
+                <div>
+                  <h2 className="text-lg font-black text-slate-900">
+                    Configure seu Anúncio Grátis em 1 minuto
+                  </h2>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    No plano grátis seu card exibe <strong>Foto de Destaque</strong>,{" "}
+                    <strong>Cupom/Vantagem</strong> (se cadastrar) e o botão direto do{" "}
+                    <strong>WhatsApp</strong>.
+                  </p>
+                </div>
+
+                {hasUnsavedChanges && (
+                  <span className="text-[11px] font-extrabold text-amber-800 bg-amber-100 border border-amber-300 px-3 py-1 rounded-full self-start sm:self-auto">
+                    Alterações não salvas
+                  </span>
+                )}
+              </div>
+
+              {/* DADOS JÁ PREENCHIDOS */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    Nome da Empresa *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={name}
+                    onChange={(e) => {
+                      setHasUnsavedChanges(true);
+                      setName(e.target.value);
+                    }}
+                    placeholder="Ex: Pizzaria Sabor das Águas"
+                    className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    Segmento / Categoria *
+                  </label>
+                  <select
+                    required
+                    value={category}
+                    onChange={(e) => handlePrimaryCategoryChange(e.target.value)}
+                    className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm bg-white"
+                  >
+                    <option value="">👇 Escolha sua categoria...</option>
+                    {categories.map((cat) => (
+                      <option key={cat.id} value={cat.slug || cat.id}>
+                        {cat.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    WhatsApp com DDD (obrigatório) *
+                  </label>
+                  <input
+                    type="tel"
+                    inputMode="numeric"
+                    required
+                    maxLength={11}
+                    value={whatsapp}
+                    onChange={(e) => {
+                      setHasUnsavedChanges(true);
+                      setWhatsapp(e.target.value.replace(/\D/g, ""));
+                    }}
+                    placeholder="64999999999"
+                    className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm"
+                  />
+                </div>
+              </div>
+
+              {/* FOTO DE DESTAQUE DO CARD */}
+              <div
+                className={`border-2 border-dashed rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
+                  showcaseUrl
+                    ? "border-emerald-300 bg-emerald-50/25"
+                    : "border-blue-300 bg-blue-50/30"
+                }`}
+              >
+                <div className="flex items-center gap-4">
+                  {showcaseUrl ? (
+                    <img
+                      src={showcaseUrl}
+                      alt="Foto de Destaque"
+                      className="w-28 h-20 rounded-xl object-cover border border-slate-200 bg-white shrink-0 shadow-xs"
+                    />
+                  ) : (
+                    <div className="w-28 h-20 rounded-xl bg-blue-100/80 flex flex-col items-center justify-center text-[#0A4D9C] shrink-0">
+                      <ImageIcon className="w-6 h-6 mb-0.5" />
+                      <span className="text-[10px] font-extrabold">Foto</span>
+                    </div>
+                  )}
+
+                  <div className="space-y-1">
+                    <p className="text-sm font-black text-slate-900">
+                      Foto de Destaque do seu Card
+                    </p>
+                    <p className="text-xs text-slate-600">
+                      Ideal: horizontal <strong>1536×1024px (3:2)</strong> — ou uma boa foto do seu produto, fachada ou logo.
+                    </p>
+                  </div>
+                </div>
+
+                <label className="inline-flex items-center justify-center gap-2 text-xs font-extrabold bg-[#0A4D9C] hover:bg-[#062F63] text-white px-5 py-3 rounded-xl cursor-pointer transition shrink-0">
+                  {uploadingShowcase ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <Upload className="w-4 h-4" />
+                  )}
+                  {showcaseUrl ? "Trocar Foto" : "Enviar Foto de Destaque"}
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={(e) => handleUploadSingle(e, "showcase")}
+                    className="hidden"
+                  />
+                </label>
+              </div>
+
+              {/* CUPOM / VANTAGEM (OPCIONAL COM EXEMPLOS PRONTOS) */}
+              <div className="rounded-2xl border-2 border-orange-200 bg-orange-50/40 p-5 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <div className="w-9 h-9 rounded-xl bg-[#FF7A00] text-white flex items-center justify-center shrink-0">
+                      <Ticket className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <h3 className="text-sm font-black text-slate-900">
+                        Cupom ou Vantagem Exclusiva (Recomendado)
+                      </h3>
+                      <p className="text-[11px] text-slate-600">
+                        Pode ser <strong>% de desconto</strong>,{" "}
+                        <strong>1 refrigerante</strong>, <strong>brinde</strong>{" "}
+                        ou <strong>orçamento grátis</strong>.
+                      </p>
+                    </div>
+                  </div>
+
+                  <label className="inline-flex items-center gap-2 text-xs font-extrabold text-slate-900 cursor-pointer bg-white border border-orange-200 px-3 py-2 rounded-xl">
+                    <input
+                      type="checkbox"
+                      checked={couponActive}
+                      onChange={(e) => {
+                        setHasUnsavedChanges(true);
+                        setCouponActive(e.target.checked);
+                      }}
+                      className="w-4 h-4 accent-[#FF7A00]"
+                    />
+                    Ativar Cupom no Card
+                  </label>
+                </div>
+
+                {/* SUGESTÕES RÁPIDAS */}
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-[11px] font-bold text-slate-500">
+                    Ideias prontas:
+                  </span>
+                  {COUPON_EXAMPLES.map((example) => (
+                    <button
+                      key={example}
+                      type="button"
+                      onClick={() => {
+                        setHasUnsavedChanges(true);
+                        setCouponActive(true);
+                        setCouponTitle(example);
+                      }}
+                      className="text-[11px] font-extrabold bg-white hover:bg-orange-100 text-orange-800 border border-orange-200 px-2.5 py-1 rounded-lg transition cursor-pointer"
+                    >
+                      + {example}
+                    </button>
+                  ))}
+                </div>
+
+                {couponActive && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">
+                        Qual vantagem você oferece? *
+                      </label>
+                      <input
+                        type="text"
+                        value={couponTitle}
+                        onChange={(e) => {
+                          setHasUnsavedChanges(true);
+                          setCouponTitle(e.target.value);
+                        }}
+                        placeholder="Ex: 10% OFF ou 1 refrigerante grátis"
+                        className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">
+                        Código (opcional)
+                      </label>
+                      <input
+                        type="text"
+                        value={couponCode}
+                        onChange={(e) => {
+                          setHasUnsavedChanges(true);
+                          setCouponCode(e.target.value);
+                        }}
+                        placeholder="Ex: CALDAS10"
+                        className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm uppercase"
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* AÇÃO SALVAR */}
+              <div className="pt-2 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <p className="text-xs text-slate-500">
+                  Ao salvar, seu anúncio é enviado para nossa equipe aprovar e liberar no guia.
+                </p>
+
+                <button
+                  type="submit"
+                  disabled={saving}
+                  className="bg-[#1DB954] hover:bg-[#18a349] text-white font-extrabold text-sm px-8 py-4 rounded-2xl shadow-md inline-flex items-center justify-center gap-2 transition cursor-pointer"
+                >
+                  {saving ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <Save className="w-4 h-4" />
+                  )}
+                  {saving
+                    ? "SALVANDO..."
+                    : isApproved
+                    ? "SALVAR ALTERAÇÕES"
+                    : "SALVAR E ENVIAR PARA LIBERAÇÃO"}
+                </button>
+              </div>
+            </div>
+          </form>
+        )}
+
+        {/* ABA 1B: FORMULÁRIO COMPLETO DE 4 ETAPAS (PLANOS PAGOS / ANTIGAS COM PERFIL / MASTER) */}
+        {panelTab === "edit" && !isSimpleFreeMode && (
           <form onSubmit={handleSaveBusiness} noValidate className="space-y-6">
             {/* CABEÇALHO + NAVEGAÇÃO POR ETAPAS + BOTÃO SALVAR VERDE DESTACADO */}
             <div className="bg-white rounded-2xl p-4 sm:p-5 shadow-sm border border-purple-200/80 space-y-3.5">
@@ -2007,7 +2436,7 @@ Aguardo o retorno da equipe para ativar nossa página!`;
               <div className="bg-white rounded-2xl p-5 sm:p-6 shadow-sm border border-slate-100 space-y-5">
                 <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-100">
                   <h2 className="font-extrabold text-slate-900">
-1. Informações da Empresa, Categoria e Endereço
+                    1. Informações da Empresa, Categoria e Endereço
                   </h2>
                   <span className="text-[11px] font-bold text-slate-400">
                     Etapa 1 de 4
@@ -2549,7 +2978,7 @@ Aguardo o retorno da equipe para ativar nossa página!`;
                     <Clock className="w-5 h-5 text-purple-600" />
                     <div>
                       <h2 className="font-extrabold text-slate-900">
-2. Horário de Funcionamento
+                        2. Horário de Funcionamento
                       </h2>
                       <p className="text-[11px] text-slate-500">
                         Mostra no anúncio se a loja está <strong>Aberta agora</strong> ou <strong>Fechada</strong> em tempo real
@@ -2720,7 +3149,6 @@ Aguardo o retorno da equipe para ativar nossa página!`;
             {/* ETAPA 3: LOGOMARCA, FOTO VITRINE, BANNER CAPA, GALERIA E VÍDEOS */}
             {formStep === "media" && (
               <div className="space-y-6">
-                {/* BANNER FIXO COM PULSO LEVE: AJUDA PARA CRIAR/CADASTRAR IMAGENS E VÍDEOS */}
                 <div className="rounded-2xl bg-gradient-to-r from-amber-50 via-orange-50 to-amber-50 border-2 border-[#FF7A00]/80 p-4 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div className="flex items-start gap-3">
                     <span className="w-3 h-3 rounded-full bg-[#1DB954] animate-ping shrink-0 mt-1.5" />
@@ -2750,7 +3178,7 @@ Aguardo o retorno da equipe para ativar nossa página!`;
                     <div className="flex items-center gap-2">
                       <ImageIcon className="w-5 h-5 text-purple-600" />
                       <h2 className="font-extrabold text-slate-900">
-3. Logo, Foto Vitrine, Banner Capa e Galeria ({gallery.length}/{maxPhotos} fotos do plano)
+                        3. Logo, Foto Vitrine, Banner Capa e Galeria ({gallery.length}/{maxPhotos} fotos do plano)
                       </h2>
                     </div>
                     <span className="text-[11px] font-bold bg-emerald-50 text-emerald-800 px-2.5 py-1 rounded-lg">
@@ -2789,7 +3217,7 @@ Aguardo o retorno da equipe para ativar nossa página!`;
                           )}
                           <div className="space-y-0.5">
                             <p className="text-xs font-extrabold text-slate-900">
-1. Logomarca Quadrada *
+                              1. Logomarca Quadrada *
                             </p>
                             <p className="text-[11px] text-slate-600">
                               Tamanho: <strong>1024×1024px</strong> (1:1)
@@ -2844,7 +3272,7 @@ Aguardo o retorno da equipe para ativar nossa página!`;
                           )}
                           <div className="space-y-0.5">
                             <p className="text-xs font-extrabold text-slate-900">
-2. Foto Vitrine (Card) *
+                              2. Foto Vitrine (Card) *
                             </p>
                             <p className="text-[11px] text-slate-600">
                               Tamanho: <strong>1536×1024px</strong> (3:2)
@@ -2899,7 +3327,7 @@ Aguardo o retorno da equipe para ativar nossa página!`;
                           )}
                           <div className="space-y-0.5">
                             <p className="text-xs font-extrabold text-slate-900">
-3. Banner Capa (Topo) *
+                              3. Banner Capa (Topo) *
                             </p>
                             <p className="text-[11px] text-slate-600">
                               Tamanho: <strong>1200×400px</strong> (3:1)
@@ -3151,11 +3579,11 @@ Aguardo o retorno da equipe para ativar nossa página!`;
                     <div className="flex items-center gap-2">
                       <Ticket className="w-5 h-5 text-[#FF7A00]" />
                       <h2 className="font-extrabold text-slate-900">
-4. Cupom de Desconto Exclusivo
+                        4. Cupom de Desconto Exclusivo
                       </h2>
                       {!canUseCoupon && (
                         <span className="inline-flex items-center gap-1 bg-amber-100 text-amber-900 text-[10px] font-black uppercase px-2.5 py-0.5 rounded-full">
-                          <Lock className="w-3 h-3" /> Exclusivo Planos / Avulso
+                          <Lock className="w-3 h-3" /> Bloqueado pelo Admin
                         </span>
                       )}
                     </div>
@@ -3167,7 +3595,7 @@ Aguardo o retorno da equipe para ativar nossa página!`;
                         onChange={(e) => handleToggleCouponCheckbox(e.target.checked)}
                         className="w-4 h-4 accent-[#FF7A00]"
                       />
-                      Ativar Cupom na Minha Página
+                      Ativar Cupom no Card e na Página
                     </label>
                   </div>
 
@@ -3176,7 +3604,7 @@ Aguardo o retorno da equipe para ativar nossa página!`;
                       <div className="flex items-center gap-2">
                         <Lock className="w-4 h-4 text-[#FF7A00] shrink-0" />
                         <span>
-                          No plano <strong>Grátis</strong> o cupom de desconto fica bloqueado. Ative um plano pago ou contrate a liberação avulsa.
+                          A função de cupom está temporariamente desativada pela moderação para este anúncio.
                         </span>
                       </div>
                       <button
@@ -3184,7 +3612,7 @@ Aguardo o retorno da equipe para ativar nossa página!`;
                         onClick={() => setShowCouponUpgradeModal(true)}
                         className="bg-[#FF7A00] hover:bg-orange-500 text-slate-950 font-extrabold text-[11px] px-3.5 py-2 rounded-xl shrink-0 transition cursor-pointer self-start sm:self-auto"
                       >
-                        Liberar Cupom
+                        Falar com Suporte
                       </button>
                     </div>
                   ) : (
@@ -3192,7 +3620,7 @@ Aguardo o retorno da equipe para ativar nossa página!`;
                       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2">
                         <div>
                           <label className="block text-xs font-bold text-slate-700 mb-1">
-                            Oferta do Cupom (inclua % ou R$) *
+                            Oferta do Cupom (%, brinde, etc.) *
                           </label>
                           <input
                             type="text"
@@ -3201,13 +3629,13 @@ Aguardo o retorno da equipe para ativar nossa página!`;
                               setHasUnsavedChanges(true);
                               setCouponTitle(e.target.value);
                             }}
-                            placeholder="Ex: 5% OFF na Hospedagem à vista"
+                            placeholder="Ex: 5% OFF ou 1 refrigerante"
                             className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm"
                           />
                         </div>
                         <div>
                           <label className="block text-xs font-bold text-slate-700 mb-1">
-                            Código do Cupom *
+                            Código do Cupom (opcional)
                           </label>
                           <input
                             type="text"
@@ -3250,7 +3678,7 @@ Aguardo o retorno da equipe para ativar nossa página!`;
 
                   <div className="rounded-xl bg-slate-50 border border-slate-200/80 p-3.5 text-xs text-slate-600 leading-relaxed space-y-1.5">
                     <p>
-                      <strong>1. Responsabilidade Integral:</strong> A empresa anunciante é 100% responsável pela veracidade das informações, preços, promoções, direitos de imagem e cumprimento dos cupons divulgados em sua página.
+                      <strong>1. Responsabilidade Integral:</strong> A empresa anunciante é responsável pela veracidade das informações, preços, promoções, direitos de imagem e cumprimento dos cupons divulgados em sua página.
                     </p>
                     <p>
                       <strong>2. Conduta e Proibições:</strong> É estritamente proibido publicar conteúdo ofensivo, ilegal, pornográfico, enganoso ou sem atividade comercial ou prestação de serviços legítima.
@@ -3540,6 +3968,67 @@ Aguardo o retorno da equipe para ativar nossa página!`;
         )}
       </main>
 
+      {/* POP-UP: ALERTA AO SALVAR SEM CUPOM NO PLANO GRÁTIS */}
+      {showNoCouponConfirmModal && (
+        <div
+          onClick={() => setShowNoCouponConfirmModal(false)}
+          className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white rounded-3xl max-w-md w-full p-6 sm:p-7 shadow-2xl border border-slate-100 relative space-y-4 text-center"
+          >
+            <button
+              type="button"
+              onClick={() => setShowNoCouponConfirmModal(false)}
+              aria-label="Fechar"
+              className="absolute top-4 right-4 text-slate-400 hover:text-slate-700 p-1.5 rounded-full cursor-pointer"
+            >
+              <X className="w-5 h-5" />
+            </button>
+
+            <div className="w-14 h-14 rounded-2xl bg-orange-100 text-[#FF7A00] flex items-center justify-center mx-auto">
+              <Ticket className="w-8 h-8" />
+            </div>
+
+            <h3 className="text-xl font-black text-slate-900">
+              Quer mesmo salvar sem cupom?
+            </h3>
+
+            <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+              Empresas que oferecem uma vantagem (como{" "}
+              <strong>5% OFF</strong>, <strong>1 refrigerante grátis</strong> ou{" "}
+              <strong>orçamento grátis</strong>) costumam chamar muito mais atenção e receber mais mensagens no WhatsApp.
+            </p>
+
+            <div className="pt-1 space-y-2.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setShowNoCouponConfirmModal(false);
+                  setCouponActive(true);
+                }}
+                className="w-full bg-[#FF7A00] hover:bg-orange-500 text-slate-950 font-extrabold text-xs sm:text-sm py-3.5 px-5 rounded-2xl shadow-md transition cursor-pointer"
+              >
+                Adicionar Cupom Agora
+              </button>
+
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => {
+                  setShowNoCouponConfirmModal(false);
+                  executeSaveBusiness();
+                }}
+                className="w-full bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs py-3 rounded-xl transition cursor-pointer"
+              >
+                Salvar mesmo sem cupom
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* MODAL: ALTERAÇÕES NÃO SALVAS AO TENTAR SAIR */}
       {pendingExitAction && (
         <div
@@ -3723,7 +4212,7 @@ Aguardo o retorno da equipe para ativar nossa página!`;
         </div>
       )}
 
-      {/* POP-UP CLEAN: LIBERAR CUPOM DE DESCONTO */}
+      {/* POP-UP CLEAN: SUPORTE CUPOM */}
       {showCouponUpgradeModal && (
         <div
           onClick={() => setShowCouponUpgradeModal(false)}
@@ -3751,7 +4240,7 @@ Aguardo o retorno da equipe para ativar nossa página!`;
             </h3>
 
             <p className="text-xs sm:text-sm text-slate-700 font-medium leading-relaxed">
-              No plano <strong className="text-slate-950">Grátis</strong> o cadastro de cupons promocionais não está ativo. Você pode ativar um de nossos planos pagos ou solicitar a <strong className="text-slate-950">liberação avulsa do cupom</strong> diretamente com nossa equipe!
+              Solicite a reativação do recurso de cupom promocional diretamente com nossa equipe no WhatsApp.
             </p>
 
             <div className="pt-1 space-y-2.5">
@@ -3765,18 +4254,6 @@ Aguardo o retorno da equipe para ativar nossa página!`;
                 <MessageCircle className="w-5 h-5 fill-white" />
                 Chamar no WhatsApp para Liberar
               </a>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setShowCouponUpgradeModal(false);
-                  setPanelTab("plans");
-                }}
-                className="w-full bg-[#FF7A00] hover:bg-orange-500 text-slate-950 font-extrabold text-xs py-3 rounded-xl inline-flex items-center justify-center gap-1.5 transition cursor-pointer"
-              >
-                <Sparkles className="w-4 h-4" />
-                Ver Planos Disponíveis
-              </button>
 
               <button
                 type="button"
@@ -3822,7 +4299,7 @@ Aguardo o retorno da equipe para ativar nossa página!`;
             </p>
 
             <div className="pt-1 flex flex-col gap-2">
-              {businessId && (
+              {businessId && showProfileButton !== false && (
                 <Link
                   href={`/empresa/${businessId}`}
                   target="_blank"
@@ -3935,7 +4412,7 @@ Aguardo o retorno da equipe para ativar nossa página!`;
                 </h3>
 
                 <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-                  Recebemos a solicitação da <strong>{name}</strong>! Nossa equipe já está priorizando a revisão do seu cadastro para colocar sua página no ar no <strong>Caldas Novas Online</strong> o mais rápido possível.
+                  Recebemos a solicitação da <strong>{name}</strong>! Nossa equipe já está priorizando a revisão do seu cadastro para colocar seu anúncio no ar no <strong>Caldas Novas Online</strong> o mais rápido possível.
                 </p>
 
                 <div className="pt-2">
@@ -3955,7 +4432,7 @@ Aguardo o retorno da equipe para ativar nossa página!`;
                 </h3>
 
                 <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-                  Os dados da empresa <strong>{name}</strong> foram enviados para a nossa equipe de moderação. Num prazo de até <strong>48 horas</strong> sua página estará publicada no guia <strong>Caldas Novas Online</strong>.
+                  Os dados da empresa <strong>{name}</strong> foram enviados para a nossa equipe de moderação. Num prazo de até <strong>48 horas</strong> seu anúncio estará publicado no guia <strong>Caldas Novas Online</strong>.
                 </p>
 
                 <div className="pt-2 space-y-2.5">
