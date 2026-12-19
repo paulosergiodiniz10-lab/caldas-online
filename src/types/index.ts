@@ -22,6 +22,7 @@ export interface BusinessHours {
 export interface Business {
   id: string;
   ownerId: string;
+  ownerName?: string; // Nome do responsável pelo cadastro rápido
   name: string;
   slug: string;
   category: string;      // Categoria principal
@@ -31,8 +32,13 @@ export interface Business {
   neighborhood: string;
   address: string;
   cep?: string;
+  city?: string;
   googleMapsUrl?: string;
   showAddressOnSite?: boolean; // Define se exibe endereço e localização publicamente no site
+  allowExternalLinks?: boolean; // Libera ou oculta Instagram, Site e Localização no Mapa
+  showProfileButton?: boolean; // Define se exibe o botão "Ver perfil" (padrão true para antigas, false para novas do plano grátis)
+  freePlanDays?: number; // Validade do plano grátis definida no Master (90, 120, 180 dias)
+  freePlanValidUntil?: number; // Timestamp de vencimento do período grátis
   lat: number | null;
   lng: number | null;
   whatsapp: string;
@@ -47,7 +53,7 @@ export interface Business {
   maxPhotos?: number; // Master pode aumentar por cliente
   maxVideos?: number; // Master pode aumentar até 4 por cliente
   youtubeHorizontal?: string; // 1 vídeo horizontal (exibe primeiro)
-  youtubeVerticals?: string[]; // Até 3 vídeos verticais (Shorts/YouTube)
+  youtubeVerticals?: string[]; // Até 3 vídeos verticais (Shorts/YouTube/Instagram)
   coupon?: Coupon;
   showCouponOnCard?: boolean; // Moderador libera ou bloqueia exibição do cupom no card da Home/Categorias
   businessHours?: BusinessHours; // Horário de funcionamento semanal
