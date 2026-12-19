@@ -31,6 +31,7 @@ interface FirestoreDoc {
 
 type BusinessWithExtra = Business & {
   allowExternalLinks?: boolean;
+  showProfileButton?: boolean;
 };
 
 function parseFirestoreValue(val?: FirestoreValue): unknown {
@@ -191,6 +192,7 @@ export function toCardBusiness(raw: BusinessWithExtra): BusinessWithExtra {
         }
       : undefined,
     showCouponOnCard: raw.showCouponOnCard,
+    showProfileButton: raw.showProfileButton,
     allowExternalLinks: raw.allowExternalLinks,
     businessHours: normalizeBusinessHours(raw.businessHours),
     planId: raw.planId || "",
