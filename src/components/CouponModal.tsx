@@ -376,8 +376,10 @@ export function CouponModal({ business, isOpen, onClose }: CouponModalProps) {
                 onClick={handleTrackWhatsappClick}
                 className="w-full bg-[#1DB954] hover:bg-[#18a349] text-white font-extrabold text-sm py-3.5 px-4 rounded-xl shadow inline-flex items-center justify-center gap-2 transition"
               >
-                <MessageCircle className="w-4 h-4 fill-white" />
-                Enviar no WhatsApp
+                <MessageCircle className="w-4 h-4 fill-white shrink-0" />
+                <span className="truncate">
+                  Enviar para o WhatsApp da {business.name}
+                </span>
               </a>
             )}
 
