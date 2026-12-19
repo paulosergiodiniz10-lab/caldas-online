@@ -246,6 +246,7 @@ function BusinessDashboardContent() {
   >(undefined);
   const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [showApprovalModal, setShowApprovalModal] = useState(false);
+  const [approvalStep, setApprovalStep] = useState<"initial" | "next">("initial");
   const [fastTrackClicked, setFastTrackClicked] = useState(false);
   const [showExperienceModal, setShowExperienceModal] = useState(false);
   const [showSavedSuccessModal, setShowSavedSuccessModal] = useState(false);
@@ -1291,6 +1292,7 @@ function BusinessDashboardContent() {
         setShowSavedSuccessModal(true);
       } else if (!isApproved) {
         setFastTrackClicked(false);
+        setApprovalStep("initial");
         setShowApprovalModal(true);
       } else {
         setShowSavedSuccessModal(true);
@@ -1372,6 +1374,7 @@ function BusinessDashboardContent() {
   const handleCloseApprovalModal = () => {
     setShowApprovalModal(false);
     setFastTrackClicked(false);
+    setApprovalStep("initial");
   };
 
   if (loadingAuth) {
@@ -4382,7 +4385,7 @@ function BusinessDashboardContent() {
         </div>
       )}
 
-      {/* POP-UP DE CADASTRO RECEBIDO */}
+      {/* POP-UP DE CADASTRO RECEBIDO (2 ETAPAS) */}
       {showApprovalModal && (
         <div
           onClick={handleCloseApprovalModal}
@@ -4405,23 +4408,35 @@ function BusinessDashboardContent() {
               <CheckCircle2 className="w-8 h-8" />
             </div>
 
-            {fastTrackClicked ? (
+            {approvalStep === "next" ? (
               <>
                 <h3 className="text-xl font-black text-slate-900">
-                  Obrigado! Já estamos organizando tudo
+                  {fastTrackClicked
+                    ? "Obrigado! Já estamos organizando tudo"
+                    : "Tudo certo por aqui!"}
                 </h3>
 
                 <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-                  Recebemos a solicitação da <strong>{name}</strong>! Nossa equipe já está priorizando a revisão do seu cadastro para colocar seu anúncio no ar no <strong>Caldas Novas Online</strong> o mais rápido possível.
+                  Enquanto nossa equipe libera o anúncio de{" "}
+                  <strong>{name}</strong>, o que você prefere fazer agora?
                 </p>
 
-                <div className="pt-2">
+                <div className="pt-2 space-y-2.5">
+                  <Link
+                    href="/"
+                    onClick={handleCloseApprovalModal}
+                    className="w-full bg-[#0A4D9C] hover:bg-[#062F63] text-white font-extrabold text-sm py-3.5 px-5 rounded-2xl shadow-md inline-flex items-center justify-center gap-2 transition"
+                  >
+                    <ExternalLink className="w-4 h-4" />
+                    Acessar o Guia
+                  </Link>
+
                   <button
                     type="button"
                     onClick={handleCloseApprovalModal}
-                    className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-sm py-3.5 px-5 rounded-2xl shadow-md transition cursor-pointer"
+                    className="w-full bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs py-3 rounded-xl transition cursor-pointer"
                   >
-                    Fechar
+                    Continuar editando
                   </button>
                 </div>
               </>
@@ -4440,7 +4455,10 @@ function BusinessDashboardContent() {
                     href={fastTrackApprovalWaUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    onClick={() => setFastTrackClicked(true)}
+                    onClick={() => {
+                      setFastTrackClicked(true);
+                      setApprovalStep("next");
+                    }}
                     className="w-full bg-[#1DB954] hover:bg-[#18a349] text-white font-extrabold text-xs sm:text-sm py-3.5 px-5 rounded-2xl shadow-md inline-flex items-center justify-center gap-2 transition"
                   >
                     <MessageCircle className="w-5 h-5 fill-white" />
@@ -4449,7 +4467,7 @@ function BusinessDashboardContent() {
 
                   <button
                     type="button"
-                    onClick={handleCloseApprovalModal}
+                    onClick={() => setApprovalStep("next")}
                     className="w-full bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs py-3 rounded-xl transition cursor-pointer"
                   >
                     Entendi, aguardar análise
