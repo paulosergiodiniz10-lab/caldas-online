@@ -1949,7 +1949,8 @@ function BusinessDashboardContent() {
                 {isSimpleFreeMode ? (
                   <>
                     Modo rápido: <strong>Foto de Destaque</strong> +{" "}
-                    <strong>Cupom/Vantagem</strong> + <strong>WhatsApp</strong>
+                    <strong>Cupom/Vantagem</strong> + <strong>Horário</strong>{" "}
+                    + <strong>WhatsApp</strong>
                   </>
                 ) : (
                   <>
@@ -2009,7 +2010,7 @@ function BusinessDashboardContent() {
                 </p>
                 <p className="text-xs text-amber-800 mt-0.5">
                   {isSimpleFreeMode
-                    ? "Envie sua Foto de Destaque, confira seu WhatsApp, adicione um Cupom/Vantagem (recomendado) e clique em Salvar."
+                    ? "Envie sua Foto de Destaque, confira seu WhatsApp, adicione um Cupom/Vantagem ou Horário (opcional) e clique em Salvar."
                     : "Preencha as 4 etapas (dados + Logo, Foto Vitrine e Banner Capa), aceite as regras e salve. O prazo de liberação é de até 48h."}
                 </p>
               </div>
@@ -2102,7 +2103,7 @@ function BusinessDashboardContent() {
           </button>
         </div>
 
-        {/* ABA 1A: MODO SIMPLIFICADO (PLANO GRÁTIS — SÓ CARD: FOTO + CUPOM + ZAP) */}
+        {/* ABA 1A: MODO SIMPLIFICADO (PLANO GRÁTIS — SÓ CARD: FOTO + CUPOM + HORÁRIO + ZAP) */}
         {panelTab === "edit" && isSimpleFreeMode && (
           <form onSubmit={handleSaveSimpleFree} className="space-y-5">
             <div className="bg-white rounded-3xl p-5 sm:p-7 shadow-sm border border-slate-200/80 space-y-6">
@@ -2113,7 +2114,8 @@ function BusinessDashboardContent() {
                   </h2>
                   <p className="text-xs text-slate-500 mt-0.5">
                     No plano grátis seu card exibe <strong>Foto de Destaque</strong>,{" "}
-                    <strong>Cupom/Vantagem</strong> (se cadastrar) e o botão direto do{" "}
+                    <strong>Cupom/Vantagem</strong>,{" "}
+                    <strong>Horário de Funcionamento</strong> (opcional) e o botão direto do{" "}
                     <strong>WhatsApp</strong>.
                   </p>
                 </div>
@@ -2317,6 +2319,145 @@ function BusinessDashboardContent() {
                         className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm uppercase"
                       />
                     </div>
+                  </div>
+                )}
+              </div>
+
+              {/* HORÁRIO DE FUNCIONAMENTO (OPCIONAL E RECOLHIDO NO PLANO GRÁTIS) */}
+              <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-5 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <div className="w-9 h-9 rounded-xl bg-blue-100 text-[#0A4D9C] flex items-center justify-center shrink-0">
+                      <Clock className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <h3 className="text-sm font-black text-slate-900">
+                        Horário de Funcionamento (Opcional)
+                      </h3>
+                      <p className="text-[11px] text-slate-600">
+                        Mostra no card se sua empresa está{" "}
+                        <strong className="text-emerald-700">Aberta agora</strong>{" "}
+                        ou <strong className="text-red-600">Fechada</strong>.
+                      </p>
+                    </div>
+                  </div>
+
+                  <label className="inline-flex items-center gap-2 text-xs font-extrabold text-slate-900 cursor-pointer bg-white border border-slate-300 px-3 py-2 rounded-xl">
+                    <input
+                      type="checkbox"
+                      checked={businessHours.enabled}
+                      onChange={(e) => {
+                        setHasUnsavedChanges(true);
+                        setBusinessHours({
+                          ...businessHours,
+                          enabled: e.target.checked,
+                        });
+                      }}
+                      className="w-4 h-4 accent-[#0A4D9C]"
+                    />
+                    Exibir Horário de Funcionamento
+                  </label>
+                </div>
+
+                {businessHours.enabled && (
+                  <div className="space-y-3 pt-1">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <label className="inline-flex items-center gap-2 text-xs font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 px-3 py-2 rounded-xl cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={Boolean(businessHours.is24h)}
+                          onChange={(e) => {
+                            setHasUnsavedChanges(true);
+                            setBusinessHours({
+                              ...businessHours,
+                              is24h: e.target.checked,
+                            });
+                          }}
+                          className="w-4 h-4 accent-emerald-600"
+                        />
+                        Atendimento 24 horas (todos os dias)
+                      </label>
+
+                      {!businessHours.is24h && (
+                        <button
+                          type="button"
+                          onClick={handleCopyMondayToWeekdays}
+                          className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0A4D9C] hover:bg-blue-50 px-3 py-2 rounded-xl transition cursor-pointer"
+                        >
+                          <Copy className="w-3.5 h-3.5" />
+                          Replicar Segunda para Seg–Sex
+                        </button>
+                      )}
+                    </div>
+
+                    {!businessHours.is24h && (
+                      <div className="space-y-2">
+                        {WEEK_DAYS.map((day) => {
+                          const sched = businessHours.days[day.key];
+                          return (
+                            <div
+                              key={day.key}
+                              className="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-xl bg-white border border-slate-200/80"
+                            >
+                              <label className="inline-flex items-center gap-2 text-xs font-bold text-slate-800 min-w-[130px] cursor-pointer">
+                                <input
+                                  type="checkbox"
+                                  checked={sched.open}
+                                  onChange={(e) =>
+                                    handleUpdateDaySchedule(
+                                      day.key,
+                                      "open",
+                                      e.target.checked
+                                    )
+                                  }
+                                  className="w-4 h-4 accent-[#0A4D9C]"
+                                />
+                                <span>{day.label}</span>
+                              </label>
+
+                              {sched.open ? (
+                                <div className="flex items-center gap-2 text-xs">
+                                  <span className="text-slate-500 font-semibold">
+                                    Abre:
+                                  </span>
+                                  <input
+                                    type="time"
+                                    value={sched.start}
+                                    onChange={(e) =>
+                                      handleUpdateDaySchedule(
+                                        day.key,
+                                        "start",
+                                        e.target.value
+                                      )
+                                    }
+                                    className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-bold text-slate-800"
+                                  />
+                                  <span className="text-slate-500 font-semibold">
+                                    Fecha:
+                                  </span>
+                                  <input
+                                    type="time"
+                                    value={sched.end}
+                                    onChange={(e) =>
+                                      handleUpdateDaySchedule(
+                                        day.key,
+                                        "end",
+                                        e.target.value
+                                      )
+                                    }
+                                    className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-bold text-slate-800"
+                                  />
+                                </div>
+                              ) : (
+                                <span className="text-xs font-bold text-red-600 px-2">
+                                  Fechado neste dia
+                                </span>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
