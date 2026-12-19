@@ -83,6 +83,8 @@ import {
   Globe,
   UserPlus,
   KeyRound,
+  CalendarClock,
+  IdCard,
 } from "lucide-react";
 
 const MASTER_EMAIL = "caldasonline10@gmail.com";
@@ -106,6 +108,14 @@ function createSlug(text: string) {
 function generateInitialPassword(): string {
   const digits = Math.floor(1000 + Math.random() * 9000);
   return `Caldas@${digits}`;
+}
+
+function formatDatePtBrShort(timestamp: number): string {
+  const d = new Date(timestamp);
+  const dd = String(d.getDate()).padStart(2, "0");
+  const mm = String(d.getMonth() + 1).padStart(2, "0");
+  const yyyy = d.getFullYear();
+  return `${dd}/${mm}/${yyyy}`;
 }
 
 type ExtendedBusiness = Business & {
@@ -448,7 +458,7 @@ export default function MasterAdminPage() {
         (chosenPlan.price ?? 0) <= 0;
 
       const freeDefaultPhotos =
-        plans.find((p) => p.id === "gratis")?.maxPhotos ?? 5;
+        plans.find((p) => p.id === "gratis")?.maxPhotos ?? 0;
 
       const slug = `${createSlug(cleanName)}-${createdUid.slice(0, 5)}`;
       const selectedCat = newBizCategory.trim();
@@ -477,8 +487,11 @@ export default function MasterAdminPage() {
         maxCategories: Math.max(1, Number(chosenPlan.maxCategories) || 1),
         maxPhotos: chosenPlan.maxPhotos ?? freeDefaultPhotos,
         maxVideos: chosenPlan.maxVideos ?? 0,
-        showCouponOnCard: !isFreePlan,
+        showCouponOnCard: true,
+        showProfileButton: !isFreePlan,
         allowExternalLinks: !isFreePlan,
+        freePlanDays: 0,
+        freePlanValidUntil: 0,
         isFeatured: Boolean(chosenPlan.hasFeaturedHome),
         isVerified: true,
         isExperienceApproved: false,
@@ -536,7 +549,7 @@ Criamos o acesso de vocês no guia *Caldas Novas Online* (Plano *${acc.planName}
 📧 *Login (E-mail):* ${acc.email}
 🔑 *Senha Provisória:* ${acc.password}
 
-Você pode acessar para completar seus dados, fotos e horários (e se quiser trocar a senha depois, basta clicar em *"Esqueci a senha?"* na tela de login).`;
+Você pode acessar para completar seus dados, fotos e cupom (e se quiser trocar a senha depois, basta clicar em *"Esqueci a senha?"* na tela de login).`;
   };
 
   const handleCopyCreatedCredentials = async () => {
@@ -708,7 +721,28 @@ Você pode acessar para completar seus dados, fotos e horários (e se quiser tro
     }
   };
 
-  // Vincular plano completo do Catálogo à empresa (altera categorias, fotos, vídeos, destaque, cupom e links/mapa)
+  // Definir prazo de validade do Plano Grátis (0 = sem prazo, 90, 120 ou 180 dias)
+  const handleUpdateFreePlanDays = async (
+    biz: ExtendedBusiness,
+    daysValue: number
+  ) => {
+    if (daysValue <= 0) {
+      await handleUpdatePlan(biz, {
+        freePlanDays: 0,
+        freePlanValidUntil: 0,
+      });
+      return;
+    }
+
+    const baseDate = Date.now();
+    const validUntil = baseDate + daysValue * 24 * 60 * 60 * 1000;
+    await handleUpdatePlan(biz, {
+      freePlanDays: daysValue,
+      freePlanValidUntil: validUntil,
+    });
+  };
+
+  // Vincular plano completo do Catálogo à empresa (altera categorias, fotos, vídeos, destaque, cupom, perfil e links/mapa)
   const handleSelectBusinessPlan = async (biz: ExtendedBusiness, selectedPlanId: string) => {
     if (!selectedPlanId) {
       await handleUpdatePlan(biz, {
@@ -735,8 +769,9 @@ Você pode acessar para completar seus dados, fotos e horários (e se quiser tro
       maxPhotos: chosenPlan.maxPhotos ?? 0,
       maxVideos: chosenPlan.maxVideos ?? 0,
       isFeatured: Boolean(chosenPlan.hasFeaturedHome),
-      showCouponOnCard: !isFreePlan,
+      showCouponOnCard: true,
       allowExternalLinks: !isFreePlan,
+      ...(!isFreePlan ? { showProfileButton: true } : {}),
     });
   };
 
@@ -1809,6 +1844,7 @@ Você pode acessar para completar seus dados, fotos e horários (e se quiser tro
                   const isPending = biz.isApproved === false;
                   const isBusy = updatingId === biz.id;
                   const isVerified = biz.isVerified !== false;
+                  const hasProfileButton = biz.showProfileButton !== false;
                   const wantsExperience = hasExperienceCategorySelected(biz);
                   const isExpApproved = biz.isExperienceApproved === true;
 
@@ -1880,15 +1916,17 @@ Você pode acessar para completar seus dados, fotos e horários (e se quiser tro
                       currentBizCategories > 1 ||
                       Boolean(biz.isFeatured));
 
-                  const isCouponAllowedOnCard =
-                    typeof biz.showCouponOnCard === "boolean"
-                      ? biz.showCouponOnCard
-                      : isPaidFallback;
+                  const isCouponAllowedOnCard = biz.showCouponOnCard !== false;
 
                   const isLinksAllowed =
                     typeof biz.allowExternalLinks === "boolean"
                       ? biz.allowExternalLinks
                       : isPaidFallback;
+
+                  const freeDaysSelected = Number(biz.freePlanDays) || 0;
+                  const freeValidUntil = Number(biz.freePlanValidUntil) || 0;
+                  const isFreeExpired =
+                    freeValidUntil > 0 && Date.now() > freeValidUntil;
 
                   const allBizCategories = Array.from(
                     new Set(
@@ -1942,6 +1980,32 @@ Você pode acessar para completar seus dados, fotos e horários (e se quiser tro
                               {biz.planName || matchedPlan?.name}
                             </span>
                           )}
+
+                          {freeValidUntil > 0 && (
+                            <span
+                              className={`inline-flex items-center gap-1 text-[11px] font-extrabold uppercase px-2.5 py-1 rounded-full ${
+                                isFreeExpired
+                                  ? "bg-red-100 text-red-700"
+                                  : "bg-violet-100 text-violet-900"
+                              }`}
+                            >
+                              <CalendarClock className="w-3 h-3" />
+                              {isFreeExpired
+                                ? `Grátis Venceu (${formatDatePtBrShort(freeValidUntil)})`
+                                : `Válido até ${formatDatePtBrShort(freeValidUntil)}`}
+                            </span>
+                          )}
+
+                          <span
+                            className={`inline-flex items-center gap-1 text-[11px] font-extrabold uppercase px-2.5 py-1 rounded-full ${
+                              hasProfileButton
+                                ? "bg-blue-100 text-[#0A4D9C]"
+                                : "bg-slate-200 text-slate-700"
+                            }`}
+                          >
+                            <IdCard className="w-3 h-3" />{" "}
+                            {hasProfileButton ? "Perfil Ativo" : "Só Card"}
+                          </span>
 
                           {allBizCategories.length > 1 && (
                             <span className="inline-flex items-center gap-1 bg-purple-100 text-purple-900 text-[11px] font-extrabold uppercase px-2.5 py-1 rounded-full">
@@ -2013,9 +2077,9 @@ Você pode acessar para completar seus dados, fotos e horários (e se quiser tro
 
                       <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
                         <div className="flex items-start gap-3.5">
-                          {biz.logoUrl ? (
+                          {biz.logoUrl || biz.showcaseUrl ? (
                             <img
-                              src={biz.logoUrl}
+                              src={biz.logoUrl || biz.showcaseUrl}
                               alt={biz.name}
                               className="w-14 h-14 rounded-xl object-cover border border-slate-200 shrink-0"
                             />
@@ -2065,6 +2129,24 @@ Você pode acessar para completar seus dados, fotos e horários (e se quiser tro
                                   {p.active === false ? " (Oculto)" : ""}
                                 </option>
                               ))}
+                            </select>
+                          </label>
+
+                          <label className="flex items-center gap-1.5 text-xs font-bold text-slate-700">
+                            <CalendarClock className="w-3.5 h-3.5 text-violet-600" />
+                            Validade Grátis:
+                            <select
+                              value={freeDaysSelected}
+                              disabled={isBusy}
+                              onChange={(e) =>
+                                handleUpdateFreePlanDays(biz, Number(e.target.value))
+                              }
+                              className="rounded-lg border border-violet-300 px-2 py-1 text-xs bg-white font-extrabold text-violet-950"
+                            >
+                              <option value={0}>Sem prazo</option>
+                              <option value={90}>90 dias</option>
+                              <option value={120}>120 dias</option>
+                              <option value={180}>180 dias</option>
                             </select>
                           </label>
 
@@ -2151,6 +2233,27 @@ Você pode acessar para completar seus dados, fotos e horários (e se quiser tro
                               )}
                             </select>
                           </label>
+
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() =>
+                              handleUpdatePlan(biz, {
+                                showProfileButton: !hasProfileButton,
+                              })
+                            }
+                            title="Ativa ou oculta o botão 'Ver perfil' (página interna) no card público"
+                            className={`px-3 py-1.5 rounded-lg text-xs font-extrabold inline-flex items-center gap-1 transition cursor-pointer ${
+                              hasProfileButton
+                                ? "bg-indigo-600 text-white"
+                                : "bg-white border border-slate-300 text-slate-600 hover:bg-slate-100"
+                            }`}
+                          >
+                            <IdCard className="w-3.5 h-3.5" />
+                            {hasProfileButton
+                              ? "Botão Perfil: Ativo"
+                              : "Só Card (Sem Perfil)"}
+                          </button>
 
                           <button
                             type="button"
