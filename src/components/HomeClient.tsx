@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import Link from "next/link";
 import {
   Search,
@@ -14,6 +14,8 @@ import {
   Loader2,
   Clock,
   X,
+  ChevronLeft,
+  ChevronRight,
 } from "lucide-react";
 import {
   Business,
@@ -110,6 +112,10 @@ export function HomeClient({
   const [openingCatId, setOpeningCatId] = useState<string | null>(null);
   const [openingCouponsPage, setOpeningCouponsPage] = useState(false);
   const [showUtilitiesModal, setShowUtilitiesModal] = useState(false);
+
+  // Carrossel de Empresas e Serviços no Guia
+  const regularCarouselRef = useRef<HTMLDivElement | null>(null);
+  const [isCarouselPaused, setIsCarouselPaused] = useState(false);
 
   // Filtros e Busca
   const [searchTerm, setSearchTerm] = useState("");
@@ -258,9 +264,52 @@ export function HomeClient({
         if (!aClosed && bClosed) return -1;
         if (aClosed && !bClosed) return 1;
         return 0;
-      })
-      .slice(0, 8);
+      });
   }, [businesses]);
+
+  // Rolagem automática lenta do carrossel (pausa ao passar o mouse/tocar ou durante busca)
+  useEffect(() => {
+    if (isFiltering || isCarouselPaused || regularBusinesses.length <= 1) return;
+
+    const timer = setInterval(() => {
+      const container = regularCarouselRef.current;
+      if (!container) return;
+
+      const maxScroll = container.scrollWidth - container.clientWidth;
+      if (maxScroll <= 4) return;
+
+      const step = 288; // largura aproximada de 1 card + espaçamento
+      if (container.scrollLeft >= maxScroll - 8) {
+        container.scrollTo({ left: 0, behavior: "smooth" });
+      } else {
+        container.scrollBy({ left: step, behavior: "smooth" });
+      }
+    }, 3800);
+
+    return () => clearInterval(timer);
+  }, [isFiltering, isCarouselPaused, regularBusinesses.length]);
+
+  const handleScrollRegularCarousel = (direction: "prev" | "next") => {
+    const container = regularCarouselRef.current;
+    if (!container) return;
+
+    const step = 288;
+    const maxScroll = container.scrollWidth - container.clientWidth;
+
+    if (direction === "next") {
+      if (container.scrollLeft >= maxScroll - 8) {
+        container.scrollTo({ left: 0, behavior: "smooth" });
+      } else {
+        container.scrollBy({ left: step, behavior: "smooth" });
+      }
+    } else {
+      if (container.scrollLeft <= 8) {
+        container.scrollTo({ left: maxScroll, behavior: "smooth" });
+      } else {
+        container.scrollBy({ left: -step, behavior: "smooth" });
+      }
+    }
+  };
 
   return (
     <div className="flex-1 flex flex-col">
@@ -580,20 +629,41 @@ export function HomeClient({
               </section>
             )}
 
-            {/* EMPRESAS E SERVIÇOS NO GUIA */}
+            {/* EMPRESAS E SERVIÇOS NO GUIA (CARROSSEL EM LINHA ÚNICA) */}
             <section>
-              <div className="flex items-center justify-between mb-4">
-                <div className="flex items-center gap-2">
-                  <Store className="w-5 h-5 text-[#0A4D9C]" />
-                  <div>
+              <div className="flex items-center justify-between gap-3 mb-4">
+                <div className="flex items-center gap-2 min-w-0">
+                  <Store className="w-5 h-5 text-[#0A4D9C] shrink-0" />
+                  <div className="min-w-0">
                     <h2 className="text-lg font-extrabold text-slate-900 leading-none">
                       Empresas e Serviços no Guia
                     </h2>
                     <p className="text-xs text-slate-500 mt-0.5">
-                      Sugestões selecionadas • Use a busca ou as categorias acima para ver tudo
+                      Deslize para explorar • Use a busca ou as categorias acima para filtrar
                     </p>
                   </div>
                 </div>
+
+                {regularBusinesses.length > 1 && (
+                  <div className="hidden sm:flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => handleScrollRegularCarousel("prev")}
+                      aria-label="Ver anteriores"
+                      className="w-9 h-9 rounded-full bg-white hover:bg-blue-50 border border-slate-200 text-slate-700 hover:text-[#0A4D9C] flex items-center justify-center shadow-2xs transition cursor-pointer active:scale-95"
+                    >
+                      <ChevronLeft className="w-5 h-5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleScrollRegularCarousel("next")}
+                      aria-label="Ver próximos"
+                      className="w-9 h-9 rounded-full bg-white hover:bg-blue-50 border border-slate-200 text-slate-700 hover:text-[#0A4D9C] flex items-center justify-center shadow-2xs transition cursor-pointer active:scale-95"
+                    >
+                      <ChevronRight className="w-5 h-5" />
+                    </button>
+                  </div>
+                )}
               </div>
 
               {businesses.length === 0 ? (
@@ -609,13 +679,24 @@ export function HomeClient({
                   </Link>
                 </div>
               ) : regularBusinesses.length > 0 ? (
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <div
+                  ref={regularCarouselRef}
+                  onMouseEnter={() => setIsCarouselPaused(true)}
+                  onMouseLeave={() => setIsCarouselPaused(false)}
+                  onTouchStart={() => setIsCarouselPaused(true)}
+                  onTouchEnd={() => setIsCarouselPaused(false)}
+                  className="flex gap-4 overflow-x-auto no-scrollbar snap-x snap-mandatory scroll-smooth pb-2 -mx-4 px-4 sm:mx-0 sm:px-0"
+                >
                   {regularBusinesses.map((biz) => (
-                    <BusinessCard
+                    <div
                       key={biz.id}
-                      business={biz}
-                      categoryNamesMap={categoryNamesMap}
-                    />
+                      className="shrink-0 w-[78vw] max-w-[272px] sm:w-[272px] snap-start flex flex-col"
+                    >
+                      <BusinessCard
+                        business={biz}
+                        categoryNamesMap={categoryNamesMap}
+                      />
+                    </div>
                   ))}
                 </div>
               ) : null}
