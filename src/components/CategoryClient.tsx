@@ -97,6 +97,17 @@ export function CategoryClient({
       .filter((t) => t.length > 0);
   }, [initialCategory?.quickTags]);
 
+  const isFiltering = Boolean(
+    searchTerm.trim() || onlyCoupons || onlyOpenNow || userCoords
+  );
+
+  const handleClearAllFilters = () => {
+    setSearchTerm("");
+    setOnlyCoupons(false);
+    setOnlyOpenNow(false);
+    setUserCoords(null);
+  };
+
   const filteredList = useMemo(() => {
     const term = searchTerm.trim().toLowerCase();
     return businesses
@@ -189,29 +200,32 @@ export function CategoryClient({
       </div>
 
       <main className="max-w-6xl w-full mx-auto px-4 py-6 space-y-6 flex-1">
-        {/* Slide de Banners Exclusivos do Segmento */}
-        <BannerSlider banners={initialBanners} categoryName={initialCategory?.name} />
+        {/* Slide de Banners Exclusivos do Segmento (oculto durante busca/filtro) */}
+        {!isFiltering && (
+          <BannerSlider banners={initialBanners} categoryName={initialCategory?.name} />
+        )}
 
         {/* Barra de Filtros do Segmento + Temas Rápidos */}
         <div className="space-y-3">
           <div className="bg-white p-3.5 rounded-2xl shadow-sm border border-slate-100 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
-            <div className="flex items-center gap-2 bg-slate-100 rounded-xl px-3 py-2 flex-1">
+            <div className="flex items-center gap-2 bg-slate-100 rounded-xl px-3 py-1.5 flex-1 min-w-0">
               <Search className="w-4 h-4 text-slate-400 shrink-0" />
               <input
                 type="text"
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
                 placeholder={`Buscar em ${initialCategory?.name || "categoria"}...`}
-                className="bg-transparent text-sm w-full focus:outline-none text-slate-800"
+                className="bg-transparent text-sm w-full min-w-0 py-1 focus:outline-none text-slate-800"
               />
               {searchTerm && (
                 <button
                   type="button"
                   onClick={() => setSearchTerm("")}
                   title="Limpar busca"
-                  className="text-slate-400 hover:text-slate-600 p-0.5 cursor-pointer"
+                  className="inline-flex items-center gap-1 bg-red-50 hover:bg-red-100 text-red-600 border border-red-200 font-extrabold text-xs px-2.5 py-1.5 rounded-lg transition shrink-0 cursor-pointer active:scale-95"
                 >
-                  <X className="w-4 h-4" />
+                  <X className="w-3.5 h-3.5 stroke-[2.5]" />
+                  <span>Limpar</span>
                 </button>
               )}
             </div>
@@ -312,18 +326,57 @@ export function CategoryClient({
           )}
         </div>
 
+        {/* Cabeçalho de Resultados quando houver busca ou filtro ativo */}
+        {isFiltering && (
+          <div className="flex flex-wrap items-center justify-between gap-3 bg-white rounded-2xl px-4 py-3 border border-blue-100 shadow-2xs">
+            <div>
+              <h2 className="text-base font-extrabold text-slate-900">
+                Resultados encontrados ({filteredList.length})
+              </h2>
+              <p className="text-xs text-slate-500">
+                {searchTerm.trim()
+                  ? `Filtrando por "${searchTerm.trim()}"`
+                  : onlyOpenNow
+                  ? "Mostrando apenas empresas abertas neste momento"
+                  : onlyCoupons
+                  ? "Mostrando apenas empresas com cupom ativo"
+                  : "Ordenados da menor distância para a maior até você"}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={handleClearAllFilters}
+              className="inline-flex items-center gap-1.5 bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-200 font-extrabold text-xs px-3.5 py-2 rounded-xl transition cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+              Limpar filtros
+            </button>
+          </div>
+        )}
+
         {/* Listagem das Empresas */}
         {filteredList.length === 0 ? (
-          <div className="bg-white rounded-2xl p-10 text-center border border-slate-100">
+          <div className="bg-white rounded-2xl p-10 text-center border border-slate-100 space-y-3">
             <p className="text-slate-600 font-semibold">
               Nenhuma empresa encontrada neste segmento com os filtros atuais.
             </p>
-            <Link
-              href="/painel-empresa"
-              className="inline-block mt-4 bg-[#0A4D9C] text-white font-bold text-sm px-5 py-2.5 rounded-xl"
-            >
-              Cadastrar empresa neste segmento
-            </Link>
+            <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+              {isFiltering && (
+                <button
+                  type="button"
+                  onClick={handleClearAllFilters}
+                  className="bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-200 font-bold text-sm px-5 py-2.5 rounded-xl cursor-pointer transition"
+                >
+                  Limpar filtros e ver tudo
+                </button>
+              )}
+              <Link
+                href="/painel-empresa"
+                className="bg-[#0A4D9C] hover:bg-[#062F63] text-white font-bold text-sm px-5 py-2.5 rounded-xl transition"
+              >
+                Cadastrar empresa neste segmento
+              </Link>
+            </div>
           </div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
