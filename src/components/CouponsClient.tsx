@@ -44,6 +44,25 @@ function shuffleArray<T>(items: T[]): T[] {
   return arr;
 }
 
+function normalizeSearchText(text: string): string {
+  return (text || "")
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+}
+
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function matchesWordStart(text: string, query: string): boolean {
+  const normalizedText = normalizeSearchText(text);
+  const normalizedQuery = normalizeSearchText(query).trim();
+  if (!normalizedQuery) return true;
+  const regex = new RegExp(`(?:^|\\s)${escapeRegExp(normalizedQuery)}`);
+  return regex.test(normalizedText);
+}
+
 function extractDiscountBadge(title: string): {
   main: string;
   sub: string;
@@ -192,7 +211,7 @@ export function CouponsClient({
   };
 
   const filteredCoupons = useMemo(() => {
-    const term = searchTerm.trim().toLowerCase();
+    const term = searchTerm.trim();
 
     return businesses
       .map((biz) => {
@@ -224,12 +243,10 @@ export function CouponsClient({
 
         if (!term) return true;
         return (
-          biz.name.toLowerCase().includes(term) ||
-          (biz.coupon?.title || "").toLowerCase().includes(term) ||
-          (biz.coupon?.code || "").toLowerCase().includes(term) ||
-          (biz.subcategory || "").toLowerCase().includes(term) ||
-          (biz.showAddressOnSite !== false &&
-            (biz.neighborhood || "").toLowerCase().includes(term))
+          matchesWordStart(biz.name, term) ||
+          matchesWordStart(biz.coupon?.title || "", term) ||
+          matchesWordStart(biz.coupon?.code || "", term) ||
+          matchesWordStart(biz.subcategory || "", term)
         );
       })
       .sort((a, b) => {
@@ -498,23 +515,24 @@ export function CouponsClient({
 
           {/* Barra de Busca + Filtros Rápidos */}
           <div className="max-w-3xl mx-auto space-y-3">
-            <div className="bg-white rounded-2xl p-1.5 shadow-xl flex items-center gap-2 border border-blue-200/50">
-              <Search className="w-5 h-5 text-slate-400 ml-3 shrink-0" />
+            <div className="bg-white rounded-2xl p-1.5 shadow-xl flex items-center gap-1.5 sm:gap-2 border border-blue-200/50">
+              <Search className="w-5 h-5 text-slate-400 ml-2.5 sm:ml-3 shrink-0" />
               <input
                 type="text"
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
                 placeholder="Buscar cupom por empresa, pizza, hotel, código..."
-                className="w-full py-2.5 px-1 text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none"
+                className="w-full min-w-0 flex-1 py-2.5 px-1 text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none"
               />
               {searchTerm && (
                 <button
                   type="button"
                   onClick={() => setSearchTerm("")}
-                  className="p-1.5 text-slate-400 hover:text-slate-600 cursor-pointer"
+                  className="inline-flex items-center gap-1 bg-red-50 hover:bg-red-100 text-red-600 border border-red-200 font-extrabold text-xs px-3 py-2 rounded-xl transition shrink-0 cursor-pointer active:scale-95"
                   title="Limpar busca"
                 >
-                  <X className="w-4 h-4" />
+                  <X className="w-3.5 h-3.5 stroke-[2.5]" />
+                  <span>Limpar</span>
                 </button>
               )}
             </div>
