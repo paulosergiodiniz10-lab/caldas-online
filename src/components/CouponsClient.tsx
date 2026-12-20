@@ -783,16 +783,16 @@ export function CouponsClient({
                     <span className="w-5 h-5 rounded-full bg-slate-50 border border-slate-200 -mr-2.5 -mt-2.5 sm:mr-0 sm:-ml-2.5 sm:-mb-2.5 shrink-0" />
                   </div>
 
-                  {/* LADO DIREITO: BILHETE LARANJA/AZUL COM % DESCONTO + BAIXAR + WHATSAPP */}
-                  <div className="sm:w-44 bg-gradient-to-br from-[#FF7A00] via-orange-500 to-[#FFB800] p-4 flex flex-row sm:flex-col items-center justify-between sm:justify-center text-center gap-3 shrink-0">
+                  {/* LADO DIREITO: FUNDO CLARO + DESTAQUE NO DESCONTO E BOTÕES */}
+                  <div className="sm:w-44 bg-slate-50/80 p-4 flex flex-row sm:flex-col items-center justify-between sm:justify-center text-center gap-3 shrink-0">
                     <div className="text-left sm:text-center">
-                      <span className="inline-block bg-slate-950/15 text-slate-950 text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full">
+                      <span className="inline-block bg-orange-50 text-[#FF7A00] border border-orange-200/80 text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full">
                         Válido 24h
                       </span>
-                      <p className="text-2xl sm:text-3xl font-black text-slate-950 leading-none mt-1.5 tracking-tight">
+                      <p className="text-2xl sm:text-3xl font-black text-[#0A4D9C] leading-none mt-1.5 tracking-tight">
                         {badge.main}
                       </p>
-                      <p className="text-[10px] font-black uppercase text-slate-950/85 mt-1">
+                      <p className="text-[10px] font-extrabold uppercase text-slate-500 mt-1">
                         {badge.sub}
                       </p>
                     </div>
@@ -802,7 +802,7 @@ export function CouponsClient({
                         type="button"
                         disabled={downloadingId === biz.id}
                         onClick={() => handleDownloadCouponPng(biz)}
-                        className="bg-slate-950 hover:bg-slate-900 text-white font-extrabold text-[11px] px-3 py-2.5 rounded-xl shadow-sm inline-flex items-center justify-center gap-1.5 transition cursor-pointer active:scale-95"
+                        className="bg-slate-900 hover:bg-slate-800 text-white font-extrabold text-[11px] px-3 py-2.5 rounded-xl shadow-xs inline-flex items-center justify-center gap-1.5 transition cursor-pointer active:scale-95"
                       >
                         {downloadingId === biz.id ? (
                           <Loader2 className="w-3.5 h-3.5 animate-spin text-[#FFB800]" />
@@ -820,7 +820,7 @@ export function CouponsClient({
                           target="_blank"
                           rel="noopener noreferrer"
                           onClick={() => handleTrackWhatsappClick(biz.id)}
-                          className="bg-[#1DB954] hover:bg-[#18a349] text-white font-extrabold text-[11px] px-3 py-2 rounded-xl shadow-sm inline-flex items-center justify-center gap-1.5 transition"
+                          className="bg-[#1DB954] hover:bg-[#18a349] text-white font-extrabold text-[11px] px-3 py-2 rounded-xl shadow-xs inline-flex items-center justify-center gap-1.5 transition"
                         >
                           <MessageCircle className="w-3.5 h-3.5 fill-white" />
                           <span>WhatsApp</span>
