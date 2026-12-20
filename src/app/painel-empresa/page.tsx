@@ -1702,7 +1702,7 @@ function BusinessDashboardContent() {
             )}
           </div>
         </main>
-        <Footer settings={settings} />
+        <Footer settings={settings} minimal />
       </div>
     );
   }
