@@ -1310,7 +1310,7 @@ function BusinessDashboardContent() {
     }
   };
 
-  // Salvar no Modo Simplificado (Plano Grátis): exige WhatsApp, Foto opcional/recomendada e alerta se não tiver cupom
+  // Salvar no Modo Simplificado (Plano Grátis): exige WhatsApp, aceite dos termos e alerta se não tiver cupom
   const handleSaveSimpleFree = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!user) return;
@@ -1326,6 +1326,12 @@ function BusinessDashboardContent() {
     const cleanWa = whatsapp.replace(/\D/g, "");
     if (cleanWa.length < 10) {
       alert("O campo WhatsApp com DDD é obrigatório para salvar o anúncio.");
+      return;
+    }
+    if (!acceptedTerms && !isMasterUser) {
+      alert(
+        "Para salvar e enviar seu anúncio, marque a opção 'Li, concordo com as regras do guia Caldas Novas Online'."
+      );
       return;
     }
 
@@ -2462,16 +2468,62 @@ function BusinessDashboardContent() {
                 )}
               </div>
 
+              {/* REGRAS E TERMO DE RESPONSABILIDADE (OBRIGATÓRIO) */}
+              <div
+                className={`rounded-2xl border p-4 sm:p-5 space-y-3 transition ${
+                  acceptedTerms
+                    ? "bg-emerald-50/40 border-emerald-200"
+                    : "bg-slate-50 border-slate-200"
+                }`}
+              >
+                <div className="flex items-center gap-2">
+                  <ShieldCheck className="w-5 h-5 text-[#0A4D9C] shrink-0" />
+                  <h3 className="text-sm font-black text-slate-900">
+                    Regras do Guia e Termo de Responsabilidade *
+                  </h3>
+                </div>
+
+                <div className="rounded-xl bg-white border border-slate-200/80 p-3 text-xs text-slate-600 leading-relaxed space-y-1">
+                  <p>
+                    <strong>1. Responsabilidade Integral:</strong> A empresa é responsável pela veracidade das informações, imagens e cumprimento dos cupons divulgados.
+                  </p>
+                  <p>
+                    <strong>2. Conduta e Moderação:</strong> É proibido conteúdo ofensivo, ilegal ou enganoso. Todo cadastro passa por vistoria e pode ser bloqueado ou excluído em caso de violação.
+                  </p>
+                </div>
+
+                <label className="flex items-start gap-2.5 pt-0.5 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={acceptedTerms}
+                    onChange={(e) => {
+                      setHasUnsavedChanges(true);
+                      setAcceptedTerms(e.target.checked);
+                    }}
+                    className="w-4 h-4 mt-0.5 accent-[#0A4D9C] shrink-0"
+                  />
+                  <span className="text-xs font-bold text-slate-800">
+                    Li, concordo com as regras do guia Caldas Novas Online e assumo total responsabilidade pelas informações e imagens publicadas. *
+                  </span>
+                </label>
+              </div>
+
               {/* AÇÃO SALVAR */}
               <div className="pt-2 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <p className="text-xs text-slate-500">
-                  Ao salvar, seu anúncio é enviado para nossa equipe aprovar e liberar no guia.
+                  {acceptedTerms || isMasterUser
+                    ? "Ao salvar, seu anúncio é enviado para nossa equipe aprovar e liberar no guia."
+                    : "Marque a opção 'Li, concordo com as regras' acima para liberar o envio."}
                 </p>
 
                 <button
                   type="submit"
                   disabled={saving}
-                  className="bg-[#1DB954] hover:bg-[#18a349] text-white font-extrabold text-sm px-8 py-4 rounded-2xl shadow-md inline-flex items-center justify-center gap-2 transition cursor-pointer"
+                  className={`font-extrabold text-sm px-8 py-4 rounded-2xl shadow-md inline-flex items-center justify-center gap-2 transition cursor-pointer ${
+                    acceptedTerms || isMasterUser
+                      ? "bg-[#1DB954] hover:bg-[#18a349] text-white"
+                      : "bg-[#1DB954]/60 hover:bg-[#1DB954]/75 text-white"
+                  }`}
                 >
                   {saving ? (
                     <Loader2 className="w-4 h-4 animate-spin" />
