@@ -200,6 +200,12 @@ export function HomeClient({
     searchTerm.trim() || onlyOpenNow || userCoords
   );
 
+  const handleClearAllFilters = () => {
+    setSearchTerm("");
+    setOnlyOpenNow(false);
+    setUserCoords(null);
+  };
+
   const validMostSearched = useMemo(() => {
     if (initialSettings.showMostSearched === false) return [];
     return (initialSettings.mostSearchedItems || []).filter(
@@ -248,7 +254,11 @@ export function HomeClient({
       />
 
       {/* HERO COM BUSCA RÁPIDA E FILTROS NA MÃO */}
-      <section className="bg-gradient-to-b from-[#0A4D9C] via-[#0d5bb8] to-[#f4f6f9] pt-6 pb-8 px-4">
+      <section
+        className={`bg-gradient-to-b from-[#0A4D9C] via-[#0d5bb8] to-[#f4f6f9] pt-6 px-4 ${
+          isFiltering ? "pb-6" : "pb-8"
+        }`}
+      >
         <div className="max-w-5xl mx-auto text-center">
           <p className="text-blue-100 text-[11px] sm:text-sm font-semibold uppercase tracking-wider mb-1.5">
             {initialSettings.heroBadge}
@@ -261,27 +271,29 @@ export function HomeClient({
           </h1>
 
           {/* Barra de Busca Principal */}
-          <div className="mt-5 max-w-2xl mx-auto bg-white rounded-2xl p-1.5 shadow-xl flex items-center gap-2 border border-blue-200/50">
-            <Search className="w-5 h-5 text-slate-400 ml-3 shrink-0" />
+          <div className="mt-5 max-w-2xl mx-auto bg-white rounded-2xl p-1.5 shadow-xl flex items-center gap-1.5 sm:gap-2 border border-blue-200/50">
+            <Search className="w-5 h-5 text-slate-400 ml-2.5 sm:ml-3 shrink-0" />
             <input
               type="text"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               placeholder={initialSettings.searchPlaceholder}
-              className="w-full py-2.5 px-1 text-sm sm:text-base text-slate-800 placeholder:text-slate-400 focus:outline-none"
+              className="w-full min-w-0 flex-1 py-2.5 px-1 text-sm sm:text-base text-slate-800 placeholder:text-slate-400 focus:outline-none"
             />
             {searchTerm && (
               <button
+                type="button"
                 onClick={() => setSearchTerm("")}
-                className="p-1.5 text-slate-400 hover:text-slate-600"
+                className="inline-flex items-center gap-1 bg-red-50 hover:bg-red-100 text-red-600 border border-red-200 font-extrabold text-xs px-3 py-2 rounded-xl transition shrink-0 cursor-pointer active:scale-95"
                 title="Limpar busca"
               >
-                <X className="w-4 h-4" />
+                <X className="w-3.5 h-3.5 stroke-[2.5]" />
+                <span>Limpar</span>
               </button>
             )}
             <button
               type="button"
-              className="bg-[#0A4D9C] hover:bg-[#062F63] text-white font-bold text-sm px-5 py-2.5 rounded-xl transition shrink-0"
+              className="bg-[#0A4D9C] hover:bg-[#062F63] text-white font-bold text-sm px-4 sm:px-5 py-2.5 rounded-xl transition shrink-0"
             >
               Buscar
             </button>
@@ -352,88 +364,90 @@ export function HomeClient({
           </div>
         </div>
 
-        {/* GRID DE SEGMENTOS DINÂMICOS */}
-        <div className="max-w-6xl mx-auto mt-7">
-          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 sm:gap-3.5">
-            {initialCategories.map((cat) => {
-              const catSlug = (cat.slug || cat.id || "").toLowerCase();
-              const isUtilitiesCard =
-                catSlug === "utilidades" ||
-                cat.name.toLowerCase().includes("utilidade");
-              const isOpeningThis = openingCatId === cat.id;
-              const resolvedBgClass =
-                CATEGORY_BG_CLASSES[cat.bgColor] || cat.bgColor || "bg-blue-600";
+        {/* GRID DE SEGMENTOS DINÂMICOS (oculto durante busca/filtro) */}
+        {!isFiltering && (
+          <div className="max-w-6xl mx-auto mt-7">
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 sm:gap-3.5">
+              {initialCategories.map((cat) => {
+                const catSlug = (cat.slug || cat.id || "").toLowerCase();
+                const isUtilitiesCard =
+                  catSlug === "utilidades" ||
+                  cat.name.toLowerCase().includes("utilidade");
+                const isOpeningThis = openingCatId === cat.id;
+                const resolvedBgClass =
+                  CATEGORY_BG_CLASSES[cat.bgColor] || cat.bgColor || "bg-blue-600";
 
-              const cardContent = (
-                <>
-                  <div
-                    className={`w-12 h-12 rounded-2xl ${resolvedBgClass} flex items-center justify-center shadow-sm transition-transform duration-150 ${
-                      isOpeningThis
-                        ? "scale-95"
-                        : "group-hover:scale-105 group-active:scale-95"
-                    }`}
-                  >
-                    {isOpeningThis ? (
-                      <Loader2 className="w-6 h-6 text-white animate-spin" />
-                    ) : (
-                      <CategoryIcon
-                        name={cat.iconName}
-                        customIconUrl={cat.customIconUrl}
-                        className="w-6 h-6 text-white"
-                      />
-                    )}
-                  </div>
-                  <span className="font-bold text-slate-900 text-sm mt-2.5 leading-tight">
-                    {cat.name}
-                  </span>
-                  <span
-                    className={`text-[11px] mt-0.5 line-clamp-1 ${
-                      isOpeningThis ? "text-[#0A4D9C] font-bold" : "text-slate-500"
-                    }`}
-                  >
-                    {isOpeningThis ? "Abrindo..." : cat.subtitle}
-                  </span>
-                </>
-              );
+                const cardContent = (
+                  <>
+                    <div
+                      className={`w-12 h-12 rounded-2xl ${resolvedBgClass} flex items-center justify-center shadow-sm transition-transform duration-150 ${
+                        isOpeningThis
+                          ? "scale-95"
+                          : "group-hover:scale-105 group-active:scale-95"
+                      }`}
+                    >
+                      {isOpeningThis ? (
+                        <Loader2 className="w-6 h-6 text-white animate-spin" />
+                      ) : (
+                        <CategoryIcon
+                          name={cat.iconName}
+                          customIconUrl={cat.customIconUrl}
+                          className="w-6 h-6 text-white"
+                        />
+                      )}
+                    </div>
+                    <span className="font-bold text-slate-900 text-sm mt-2.5 leading-tight">
+                      {cat.name}
+                    </span>
+                    <span
+                      className={`text-[11px] mt-0.5 line-clamp-1 ${
+                        isOpeningThis ? "text-[#0A4D9C] font-bold" : "text-slate-500"
+                      }`}
+                    >
+                      {isOpeningThis ? "Abrindo..." : cat.subtitle}
+                    </span>
+                  </>
+                );
 
-              if (isUtilitiesCard) {
+                if (isUtilitiesCard) {
+                  return (
+                    <button
+                      key={cat.id}
+                      type="button"
+                      onClick={() => setShowUtilitiesModal(true)}
+                      className="bg-white active:bg-blue-50/80 rounded-2xl p-3.5 shadow-sm hover:shadow-md border border-slate-100 active:border-[#0A4D9C]/40 flex flex-col items-center text-center transition-all duration-150 hover:-translate-y-0.5 active:scale-[0.96] select-none touch-manipulation group cursor-pointer"
+                    >
+                      {cardContent}
+                    </button>
+                  );
+                }
+
                 return (
-                  <button
+                  <Link
                     key={cat.id}
-                    type="button"
-                    onClick={() => setShowUtilitiesModal(true)}
-                    className="bg-white active:bg-blue-50/80 rounded-2xl p-3.5 shadow-sm hover:shadow-md border border-slate-100 active:border-[#0A4D9C]/40 flex flex-col items-center text-center transition-all duration-150 hover:-translate-y-0.5 active:scale-[0.96] select-none touch-manipulation group cursor-pointer"
+                    href={`/categoria/${cat.slug || cat.id}`}
+                    prefetch={true}
+                    onClick={() => setOpeningCatId(cat.id)}
+                    className={`rounded-2xl p-3.5 shadow-sm hover:shadow-md border flex flex-col items-center text-center transition-all duration-150 hover:-translate-y-0.5 active:scale-[0.96] select-none touch-manipulation group ${
+                      isOpeningThis
+                        ? "bg-blue-50/90 border-[#0A4D9C] ring-2 ring-[#0A4D9C]/30 scale-[0.98]"
+                        : "bg-white active:bg-blue-50/80 border-slate-100 active:border-[#0A4D9C]/40"
+                    }`}
                   >
                     {cardContent}
-                  </button>
+                  </Link>
                 );
-              }
-
-              return (
-                <Link
-                  key={cat.id}
-                  href={`/categoria/${cat.slug || cat.id}`}
-                  prefetch={true}
-                  onClick={() => setOpeningCatId(cat.id)}
-                  className={`rounded-2xl p-3.5 shadow-sm hover:shadow-md border flex flex-col items-center text-center transition-all duration-150 hover:-translate-y-0.5 active:scale-[0.96] select-none touch-manipulation group ${
-                    isOpeningThis
-                      ? "bg-blue-50/90 border-[#0A4D9C] ring-2 ring-[#0A4D9C]/30 scale-[0.98]"
-                      : "bg-white active:bg-blue-50/80 border-slate-100 active:border-[#0A4D9C]/40"
-                  }`}
-                >
-                  {cardContent}
-                </Link>
-              );
-            })}
+              })}
+            </div>
           </div>
-        </div>
+        )}
       </section>
 
       <main className="max-w-6xl w-full mx-auto px-4 space-y-8 flex-1 pb-10">
-        {/* RESULTADOS DE BUSCA / FILTRO EM TEMPO REAL */}
-        {isFiltering && (
+        {isFiltering ? (
+          /* MODO BUSCA / FILTRO: exibe apenas os resultados encontrados */
           <section className="bg-white rounded-2xl p-5 shadow-sm border border-blue-100">
-            <div className="flex items-center justify-between mb-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
               <div>
                 <h2 className="text-lg font-extrabold text-slate-900">
                   Resultados encontrados ({processedBusinesses.length})
@@ -443,25 +457,33 @@ export function HomeClient({
                     ? "Mostrando apenas empresas abertas neste momento"
                     : userCoords
                     ? "Ordenados da menor distância para a maior até você"
+                    : searchTerm.trim()
+                    ? `Mostrando resultados para "${searchTerm.trim()}" (lojas fechadas vão para o final)`
                     : "Mostrando empresas correspondentes (lojas fechadas vão para o final)"}
                 </p>
               </div>
               <button
                 type="button"
-                onClick={() => {
-                  setSearchTerm("");
-                  setOnlyOpenNow(false);
-                  setUserCoords(null);
-                }}
-                className="text-xs font-bold text-[#0A4D9C] hover:underline cursor-pointer"
+                onClick={handleClearAllFilters}
+                className="inline-flex items-center gap-1.5 bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-200 font-extrabold text-xs px-3.5 py-2 rounded-xl transition cursor-pointer"
               >
-                Limpar filtros
+                <X className="w-3.5 h-3.5" />
+                Limpar busca e voltar
               </button>
             </div>
 
             {processedBusinesses.length === 0 ? (
-              <div className="text-center py-8 text-slate-500 text-sm">
-                Nenhuma empresa encontrada com esse filtro no momento.
+              <div className="text-center py-10 space-y-3">
+                <p className="text-slate-500 text-sm">
+                  Nenhuma empresa encontrada com esse filtro no momento.
+                </p>
+                <button
+                  type="button"
+                  onClick={handleClearAllFilters}
+                  className="bg-[#0A4D9C] hover:bg-[#062F63] text-white font-bold text-xs px-4 py-2.5 rounded-xl transition cursor-pointer"
+                >
+                  Ver todo o guia novamente
+                </button>
               </div>
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -476,112 +498,114 @@ export function HomeClient({
               </div>
             )}
           </section>
-        )}
+        ) : (
+          <>
+            {/* SLIDE DE BANNERS PROMOCIONAIS PRINCIPAIS */}
+            <section>
+              <BannerSlider banners={initialBanners} />
+            </section>
 
-        {/* SLIDE DE BANNERS PROMOCIONAIS PRINCIPAIS */}
-        <section>
-          <BannerSlider banners={initialBanners} />
-        </section>
+            {/* MAIS PROCURADOS */}
+            {validMostSearched.length > 0 && (
+              <section>
+                <div className="flex items-center gap-2 mb-3">
+                  <TrendingUp className="w-5 h-5 text-red-500" />
+                  <div>
+                    <h2 className="text-lg font-extrabold text-slate-900 leading-none">
+                      {initialSettings.mostSearchedTitle || "Mais Procurados"}
+                    </h2>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      {initialSettings.mostSearchedSubtitle ||
+                        "Acesso rápido aos termos mais buscados em Caldas Novas"}
+                    </p>
+                  </div>
+                </div>
 
-        {/* MAIS PROCURADOS */}
-        {validMostSearched.length > 0 && (
-          <section>
-            <div className="flex items-center gap-2 mb-3">
-              <TrendingUp className="w-5 h-5 text-red-500" />
-              <div>
-                <h2 className="text-lg font-extrabold text-slate-900 leading-none">
-                  {initialSettings.mostSearchedTitle || "Mais Procurados"}
-                </h2>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  {initialSettings.mostSearchedSubtitle ||
-                    "Acesso rápido aos termos mais buscados em Caldas Novas"}
-                </p>
-              </div>
-            </div>
+                <div className="flex items-center gap-2.5 overflow-x-auto no-scrollbar pb-1">
+                  {validMostSearched.map((item, idx) => (
+                    <button
+                      key={idx}
+                      onClick={() => setSearchTerm(item.query || item.label)}
+                      className="bg-white hover:bg-blue-50 active:scale-95 border border-slate-200 text-slate-800 font-bold text-sm px-4 py-2.5 rounded-xl shadow-sm whitespace-nowrap transition cursor-pointer"
+                    >
+                      {item.label}
+                    </button>
+                  ))}
+                </div>
+              </section>
+            )}
 
-            <div className="flex items-center gap-2.5 overflow-x-auto no-scrollbar pb-1">
-              {validMostSearched.map((item, idx) => (
-                <button
-                  key={idx}
-                  onClick={() => setSearchTerm(item.query || item.label)}
-                  className="bg-white hover:bg-blue-50 active:scale-95 border border-slate-200 text-slate-800 font-bold text-sm px-4 py-2.5 rounded-xl shadow-sm whitespace-nowrap transition cursor-pointer"
-                >
-                  {item.label}
-                </button>
-              ))}
-            </div>
-          </section>
-        )}
+            {/* EMPRESAS EM DESTAQUE */}
+            {featuredBusinesses.length > 0 && (
+              <section>
+                <div className="flex items-center justify-between mb-4">
+                  <div className="flex items-center gap-2">
+                    <Star className="w-5 h-5 text-[#FFB800] fill-[#FFB800]" />
+                    <div>
+                      <h2 className="text-lg font-extrabold text-slate-900 leading-none">
+                        {initialSettings.featuredTitle}
+                      </h2>
+                      <p className="text-xs text-slate-500 mt-0.5">
+                        {initialSettings.featuredSubtitle}
+                      </p>
+                    </div>
+                  </div>
+                </div>
 
-        {/* EMPRESAS EM DESTAQUE */}
-        {featuredBusinesses.length > 0 && (
-          <section>
-            <div className="flex items-center justify-between mb-4">
-              <div className="flex items-center gap-2">
-                <Star className="w-5 h-5 text-[#FFB800] fill-[#FFB800]" />
-                <div>
-                  <h2 className="text-lg font-extrabold text-slate-900 leading-none">
-                    {initialSettings.featuredTitle}
-                  </h2>
-                  <p className="text-xs text-slate-500 mt-0.5">
-                    {initialSettings.featuredSubtitle}
-                  </p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                  {featuredBusinesses.map((biz) => (
+                    <BusinessCard
+                      key={biz.id}
+                      business={biz}
+                      categoryNamesMap={categoryNamesMap}
+                    />
+                  ))}
+                </div>
+              </section>
+            )}
+
+            {/* EMPRESAS E SERVIÇOS NO GUIA */}
+            <section>
+              <div className="flex items-center justify-between mb-4">
+                <div className="flex items-center gap-2">
+                  <Store className="w-5 h-5 text-[#0A4D9C]" />
+                  <div>
+                    <h2 className="text-lg font-extrabold text-slate-900 leading-none">
+                      Empresas e Serviços no Guia
+                    </h2>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      Sugestões selecionadas • Use a busca ou as categorias acima para ver tudo
+                    </p>
+                  </div>
                 </div>
               </div>
-            </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-              {featuredBusinesses.map((biz) => (
-                <BusinessCard
-                  key={biz.id}
-                  business={biz}
-                  categoryNamesMap={categoryNamesMap}
-                />
-              ))}
-            </div>
-          </section>
+              {businesses.length === 0 ? (
+                <div className="bg-white rounded-2xl p-8 text-center border border-slate-100">
+                  <p className="text-slate-600 font-semibold">
+                    Ainda não há empresas publicadas. Seja a primeira a aparecer aqui!
+                  </p>
+                  <Link
+                    href="/painel-empresa"
+                    className="inline-block mt-3 bg-[#0A4D9C] text-white font-bold text-sm px-5 py-2.5 rounded-xl"
+                  >
+                    Cadastrar Minha Empresa Grátis
+                  </Link>
+                </div>
+              ) : regularBusinesses.length > 0 ? (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                  {regularBusinesses.map((biz) => (
+                    <BusinessCard
+                      key={biz.id}
+                      business={biz}
+                      categoryNamesMap={categoryNamesMap}
+                    />
+                  ))}
+                </div>
+              ) : null}
+            </section>
+          </>
         )}
-
-        {/* EMPRESAS E SERVIÇOS NO GUIA */}
-        <section>
-          <div className="flex items-center justify-between mb-4">
-            <div className="flex items-center gap-2">
-              <Store className="w-5 h-5 text-[#0A4D9C]" />
-              <div>
-                <h2 className="text-lg font-extrabold text-slate-900 leading-none">
-                  Empresas e Serviços no Guia
-                </h2>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  Sugestões selecionadas • Use a busca ou as categorias acima para ver tudo
-                </p>
-              </div>
-            </div>
-          </div>
-
-          {businesses.length === 0 ? (
-            <div className="bg-white rounded-2xl p-8 text-center border border-slate-100">
-              <p className="text-slate-600 font-semibold">
-                Ainda não há empresas publicadas. Seja a primeira a aparecer aqui!
-              </p>
-              <Link
-                href="/painel-empresa"
-                className="inline-block mt-3 bg-[#0A4D9C] text-white font-bold text-sm px-5 py-2.5 rounded-xl"
-              >
-                Cadastrar Minha Empresa Grátis
-              </Link>
-            </div>
-          ) : regularBusinesses.length > 0 ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-              {regularBusinesses.map((biz) => (
-                <BusinessCard
-                  key={biz.id}
-                  business={biz}
-                  categoryNamesMap={categoryNamesMap}
-                />
-              ))}
-            </div>
-          ) : null}
-        </section>
       </main>
 
       {/* POP-UP COMPLETO DE UTILIDADES RÁPIDAS */}
