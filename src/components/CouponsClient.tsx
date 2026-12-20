@@ -22,7 +22,6 @@ import {
   Copy,
   Check,
   Building2,
-  MapPin,
   Loader2,
   ArrowLeft,
   ExternalLink,
@@ -636,8 +635,11 @@ export function CouponsClient({
               const couponRules = biz.coupon?.rules || "";
               const badge = extractDiscountBadge(couponTitle);
 
+              const hasSquareLogo = Boolean(biz.logoUrl && biz.logoUrl.trim());
               const optimizedLogo = optimizeCloudinaryUrl(
-                biz.logoUrl || biz.showcaseUrl || biz.gallery?.[0] || ""
+                hasSquareLogo
+                  ? biz.logoUrl!
+                  : biz.showcaseUrl || biz.gallery?.[0] || ""
               );
 
               const cleanPhone = (biz.whatsapp || "").replace(/\D/g, "");
@@ -676,7 +678,11 @@ export function CouponsClient({
                               alt={biz.name}
                               loading="lazy"
                               decoding="async"
-                              className="w-12 h-12 rounded-2xl object-cover border border-slate-200 bg-white"
+                              className={
+                                hasSquareLogo
+                                  ? "w-12 h-12 rounded-2xl object-cover border border-slate-200 bg-white"
+                                  : "w-[72px] h-12 rounded-xl object-contain border border-slate-200 bg-white p-0.5"
+                              }
                             />
                           ) : (
                             <div className="w-12 h-12 rounded-2xl bg-blue-50 text-[#0A4D9C] flex items-center justify-center border border-blue-100">
