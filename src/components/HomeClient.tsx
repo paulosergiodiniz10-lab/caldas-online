@@ -67,6 +67,25 @@ function shuffleArray<T>(items: T[]): T[] {
   return arr;
 }
 
+function normalizeSearchText(text: string): string {
+  return (text || "")
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+}
+
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function matchesWordStart(text: string, query: string): boolean {
+  const normalizedText = normalizeSearchText(text);
+  const normalizedQuery = normalizeSearchText(query).trim();
+  if (!normalizedQuery) return true;
+  const regex = new RegExp(`(?:^|\\s)${escapeRegExp(normalizedQuery)}`);
+  return regex.test(normalizedText);
+}
+
 function isBusinessCouponEligible(biz: Business): boolean {
   const hasPaidTierFallback =
     (Boolean(biz.planId) && biz.planId !== "gratis" && biz.planId !== "free") ||
@@ -150,7 +169,7 @@ export function HomeClient({
   };
 
   const processedBusinesses = useMemo(() => {
-    const term = searchTerm.trim().toLowerCase();
+    const term = searchTerm.trim();
 
     return businesses
       .map((biz) => {
@@ -171,11 +190,8 @@ export function HomeClient({
         if (onlyOpenNow && biz.isClosedNow) return false;
         if (!term) return true;
         return (
-          biz.name.toLowerCase().includes(term) ||
-          biz.subcategory?.toLowerCase().includes(term) ||
-          (biz.showAddressOnSite !== false &&
-            biz.neighborhood?.toLowerCase().includes(term)) ||
-          biz.description?.toLowerCase().includes(term)
+          matchesWordStart(biz.name, term) ||
+          matchesWordStart(biz.subcategory || "", term)
         );
       })
       .sort((a, b) => {
