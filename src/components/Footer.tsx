@@ -27,9 +27,15 @@ interface FooterProps {
   settings?: Partial<SiteSettings>;
   vipGroupUrl?: string;
   masterWhatsApp?: string;
+  minimal?: boolean;
 }
 
-export function Footer({ settings, vipGroupUrl, masterWhatsApp }: FooterProps) {
+export function Footer({
+  settings,
+  vipGroupUrl,
+  masterWhatsApp,
+  minimal = false,
+}: FooterProps) {
   const [showVipModal, setShowVipModal] = useState(false);
   const [showAdvertiseModal, setShowAdvertiseModal] = useState(false);
   const [showUtilitiesModal, setShowUtilitiesModal] = useState(false);
@@ -43,6 +49,7 @@ export function Footer({ settings, vipGroupUrl, masterWhatsApp }: FooterProps) {
   };
 
   useEffect(() => {
+    if (minimal) return;
     let isMounted = true;
     async function loadUtilities() {
       try {
@@ -64,7 +71,7 @@ export function Footer({ settings, vipGroupUrl, masterWhatsApp }: FooterProps) {
     return () => {
       isMounted = false;
     };
-  }, []);
+  }, [minimal]);
 
   const cleanMasterPhone = (cfg.masterWhatsApp || "5564993049090").replace(
     /\D/g,
@@ -94,88 +101,90 @@ export function Footer({ settings, vipGroupUrl, masterWhatsApp }: FooterProps) {
   return (
     <>
       <footer className="mt-10 space-y-5 pb-8">
-        <div className="max-w-6xl mx-auto px-4 space-y-3">
-          {/* LINHA COMPACTA: GRUPO VIP + ANUNCIE (LADO A LADO NO PC, EMPILHADOS NO CELULAR) */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            {/* FAIXA 1: GRUPO VIP DE OFERTAS */}
-            <div className="rounded-2xl bg-white border border-orange-200/90 p-4 shadow-2xs flex flex-col sm:flex-row items-center justify-between gap-3">
+        {!minimal && (
+          <div className="max-w-6xl mx-auto px-4 space-y-3">
+            {/* LINHA COMPACTA: GRUPO VIP + ANUNCIE (LADO A LADO NO PC, EMPILHADOS NO CELULAR) */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              {/* FAIXA 1: GRUPO VIP DE OFERTAS */}
+              <div className="rounded-2xl bg-white border border-orange-200/90 p-4 shadow-2xs flex flex-col sm:flex-row items-center justify-between gap-3">
+                <div className="flex items-center gap-3 text-center sm:text-left">
+                  <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#FF7A00] to-[#FFB800] text-slate-950 flex items-center justify-center shrink-0 shadow-xs">
+                    <Flame className="w-5 h-5 fill-slate-950" />
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-black text-slate-900">
+                      Grupo VIP de Ofertas
+                    </h3>
+                    <p className="text-xs text-slate-500">
+                      Cupons secretos e ofertas relâmpago no WhatsApp
+                    </p>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setShowVipModal(true)}
+                  className="bg-[#FF7A00] hover:bg-orange-600 text-white font-extrabold text-xs px-4 py-2.5 rounded-xl shadow-xs inline-flex items-center justify-center gap-1.5 transition cursor-pointer shrink-0 w-full sm:w-auto"
+                >
+                  <Gift className="w-4 h-4" />
+                  Participar Grátis
+                </button>
+              </div>
+
+              {/* FAIXA 2: ANUNCIE SUA EMPRESA */}
+              <div className="rounded-2xl bg-white border border-blue-200/90 p-4 shadow-2xs flex flex-col sm:flex-row items-center justify-between gap-3">
+                <div className="flex items-center gap-3 text-center sm:text-left">
+                  <div className="w-10 h-10 rounded-xl bg-[#0A4D9C] text-[#FFB800] flex items-center justify-center shrink-0 shadow-xs">
+                    <Megaphone className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-black text-slate-900">
+                      Anuncie sua Empresa
+                    </h3>
+                    <p className="text-xs text-slate-500">
+                      Plano grátis ou destaque para milhares de clientes
+                    </p>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setShowAdvertiseModal(true)}
+                  className="bg-[#0A4D9C] hover:bg-[#062F63] text-white font-extrabold text-xs px-4 py-2.5 rounded-xl shadow-xs inline-flex items-center justify-center gap-1.5 transition cursor-pointer shrink-0 w-full sm:w-auto"
+                >
+                  <Sparkles className="w-4 h-4 text-[#FFB800]" />
+                  Quero Anunciar
+                </button>
+              </div>
+            </div>
+
+            {/* FAIXA 3: UTILIDADES PÚBLICAS & TELEFONES ÚTEIS */}
+            <div className="rounded-2xl bg-white border border-slate-200/90 p-4 shadow-2xs flex flex-col sm:flex-row items-center justify-between gap-3">
               <div className="flex items-center gap-3 text-center sm:text-left">
-                <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#FF7A00] to-[#FFB800] text-slate-950 flex items-center justify-center shrink-0 shadow-xs">
-                  <Flame className="w-5 h-5 fill-slate-950" />
+                <div className="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
+                  <ShieldAlert className="w-5 h-5" />
                 </div>
                 <div>
                   <h3 className="text-sm font-black text-slate-900">
-                    Grupo VIP de Ofertas
+                    {cfg.utilitiesTitle || "Utilidades Públicas & Emergências"}
                   </h3>
                   <p className="text-xs text-slate-500">
-                    Cupons secretos e ofertas relâmpago no WhatsApp
+                    Polícia Militar, Bombeiros, SAMU, UPA, Prefeitura, Saneamento e Energia em Caldas Novas
                   </p>
                 </div>
               </div>
 
               <button
                 type="button"
-                onClick={() => setShowVipModal(true)}
-                className="bg-[#FF7A00] hover:bg-orange-600 text-white font-extrabold text-xs px-4 py-2.5 rounded-xl shadow-xs inline-flex items-center justify-center gap-1.5 transition cursor-pointer shrink-0 w-full sm:w-auto"
+                onClick={() => setShowUtilitiesModal(true)}
+                className="bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold text-xs px-5 py-2.5 rounded-xl shadow-xs inline-flex items-center gap-2 transition cursor-pointer shrink-0 w-full sm:w-auto justify-center"
               >
-                <Gift className="w-4 h-4" />
-                Participar Grátis
-              </button>
-            </div>
-
-            {/* FAIXA 2: ANUNCIE SUA EMPRESA */}
-            <div className="rounded-2xl bg-white border border-blue-200/90 p-4 shadow-2xs flex flex-col sm:flex-row items-center justify-between gap-3">
-              <div className="flex items-center gap-3 text-center sm:text-left">
-                <div className="w-10 h-10 rounded-xl bg-[#0A4D9C] text-[#FFB800] flex items-center justify-center shrink-0 shadow-xs">
-                  <Megaphone className="w-5 h-5" />
-                </div>
-                <div>
-                  <h3 className="text-sm font-black text-slate-900">
-                    Anuncie sua Empresa
-                  </h3>
-                  <p className="text-xs text-slate-500">
-                    Plano grátis ou destaque para milhares de clientes
-                  </p>
-                </div>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => setShowAdvertiseModal(true)}
-                className="bg-[#0A4D9C] hover:bg-[#062F63] text-white font-extrabold text-xs px-4 py-2.5 rounded-xl shadow-xs inline-flex items-center justify-center gap-1.5 transition cursor-pointer shrink-0 w-full sm:w-auto"
-              >
-                <Sparkles className="w-4 h-4 text-[#FFB800]" />
-                Quero Anunciar
+                <PhoneCall className="w-4 h-4" />
+                Ver Telefones Úteis ({utilities.length})
               </button>
             </div>
           </div>
-
-          {/* FAIXA 3: UTILIDADES PÚBLICAS & TELEFONES ÚTEIS */}
-          <div className="rounded-2xl bg-white border border-slate-200/90 p-4 shadow-2xs flex flex-col sm:flex-row items-center justify-between gap-3">
-            <div className="flex items-center gap-3 text-center sm:text-left">
-              <div className="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
-                <ShieldAlert className="w-5 h-5" />
-              </div>
-              <div>
-                <h3 className="text-sm font-black text-slate-900">
-                  {cfg.utilitiesTitle || "Utilidades Públicas & Emergências"}
-                </h3>
-                <p className="text-xs text-slate-500">
-                  Polícia Militar, Bombeiros, SAMU, UPA, Prefeitura, Saneamento e Energia em Caldas Novas
-                </p>
-              </div>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => setShowUtilitiesModal(true)}
-              className="bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold text-xs px-5 py-2.5 rounded-xl shadow-xs inline-flex items-center gap-2 transition cursor-pointer shrink-0 w-full sm:w-auto justify-center"
-            >
-              <PhoneCall className="w-4 h-4" />
-              Ver Telefones Úteis ({utilities.length})
-            </button>
-          </div>
-        </div>
+        )}
 
         {/* RODAPÉ INSTITUCIONAL COM ACESSO MASTER DISCRETO */}
         <div className="max-w-6xl mx-auto px-4 pt-4 border-t border-slate-200 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500">
@@ -183,13 +192,15 @@ export function Footer({ settings, vipGroupUrl, masterWhatsApp }: FooterProps) {
             © {new Date().getFullYear()} Caldas Novas Online • O Guia Comercial de Caldas Novas - GO
           </p>
           <div className="flex flex-wrap items-center justify-center gap-4">
-            <button
-              type="button"
-              onClick={() => setShowUtilitiesModal(true)}
-              className="hover:text-indigo-600 font-semibold cursor-pointer"
-            >
-              Utilidades Públicas
-            </button>
+            {!minimal && (
+              <button
+                type="button"
+                onClick={() => setShowUtilitiesModal(true)}
+                className="hover:text-indigo-600 font-semibold cursor-pointer"
+              >
+                Utilidades Públicas
+              </button>
+            )}
             <Link href="/planos" className="hover:text-[#0A4D9C] font-semibold">
               Planos e Anúncios
             </Link>
